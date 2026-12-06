@@ -459,6 +459,11 @@ All endpoints are prefixed with `/api` (e.g., `/api/health`).
 | DELETE | `/api/assistant/conversations/{id}` | Delete a conversation |
 | POST | `/api/assistant/conversations/{id}/messages` | Send a message; runs the tool loop until the assistant answers or needs approval |
 | POST | `/api/assistant/conversations/{id}/approval` | Approve or decline pending tool calls, then continue |
+| PATCH | `/api/assistant/conversations/{id}` | Rename a conversation |
+| POST | `/api/assistant/conversations/{id}/stop` | Stop the answer being written (a running tool finishes first) |
+| POST | `/api/assistant/conversations/{id}/retry` | Try again after a failed or stopped answer (`can_continue`) |
+| POST | `/api/assistant/conversations/{id}/regenerate` | Answer the last message again, replacing the previous answer |
+| PATCH | `/api/assistant/conversations/{id}/messages/{message_id}` | Edit an operator message: it and everything after it are replaced |
 | GET/POST | `/api/assistant/tasks` | List / create scheduled tasks (one-shot `run_at` or `cron`; `message` or `prompt`) |
 | PATCH/DELETE | `/api/assistant/tasks/{id}` | Edit / delete a scheduled task |
 | POST | `/api/assistant/tasks/{id}/run` | Run a scheduled task now |

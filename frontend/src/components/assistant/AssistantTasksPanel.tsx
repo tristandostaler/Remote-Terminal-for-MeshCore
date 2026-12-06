@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Bot, CalendarClock, MessageSquare, Play, Plus, Send, Trash2 } from 'lucide-react';
+import { Bot, CalendarClock, MessageSquare, Pencil, Play, Plus, Send, Trash2 } from 'lucide-react';
 
 import { api } from '../../api';
 import type { AssistantTask, AssistantTaskCreate, Channel, Contact } from '../../types';
@@ -38,6 +38,35 @@ export function buildCron(repeat: Repeat, time: string, days: number[], custom: 
     default:
       return custom.trim();
   }
+}
+
+/** The repeat picker's state for a stored cron, or 'custom' when it is not one of its shapes. */
+export function parseCron(cron: string): { repeat: Repeat; time: string; days: number[] } {
+  const parts = cron.trim().split(/\s+/);
+  const fallback = { repeat: 'custom' as Repeat, time: '08:00', days: [0] };
+  if (parts.length !== 5 || !/^\d+$/.test(parts[0])) return fallback;
+  const [min, hour, dom, month, dow] = parts;
+  const pad = (n: string) => n.padStart(2, '0');
+  if (hour === '*' && dom === '*' && month === '*' && dow === '*') {
+    return { repeat: 'hourly', time: `00:${pad(min)}`, days: [0] };
+  }
+  if (!/^\d+$/.test(hour) || dom !== '*' || month !== '*') return fallback;
+  const time = `${pad(hour)}:${pad(min)}`;
+  if (dow === '*') return { repeat: 'daily', time, days: [0] };
+  if (dow === '0-4') return { repeat: 'weekdays', time, days: [0] };
+  if (dow === '5,6' || dow === '5-6') return { repeat: 'weekends', time, days: [0] };
+  if (/^[0-6](,[0-6])*$/.test(dow)) {
+    return { repeat: 'days', time, days: dow.split(',').map((d) => parseInt(d, 10)) };
+  }
+  return fallback;
+}
+
+/** A unix time as the value a datetime-local input expects, in the browser's zone. */
+function toLocalInput(ts: number | null): string {
+  if (!ts) return '';
+  const d = new Date(ts * 1000);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
 function clock(h: number, m: number): string {
@@ -115,29 +144,35 @@ function formatTs(ts: number | null): string {
   });
 }
 
-function NewTaskForm({
+function TaskForm({
   channels,
   contacts,
+  task,
   onCreated,
   onCancel,
 }: {
   channels: Channel[];
   contacts: Contact[];
+  /** The task being edited; a new task when absent. */
+  task?: AssistantTask;
   onCreated: () => void;
   onCancel: () => void;
 }) {
-  const [name, setName] = useState('');
-  const [kind, setKind] = useState<'message' | 'prompt'>('message');
-  const [schedule, setSchedule] = useState<'once' | 'cron'>('once');
-  const [runAt, setRunAt] = useState('');
-  const [repeat, setRepeat] = useState<Repeat>('daily');
-  const [time, setTime] = useState('08:00');
-  const [days, setDays] = useState<number[]>([0]);
-  const [cron, setCron] = useState('0 8 * * *');
-  const [targetType, setTargetType] = useState<'channel' | 'contact'>('channel');
-  const [targetKey, setTargetKey] = useState(channels[0]?.key ?? '');
-  const [text, setText] = useState('');
-  const [prompt, setPrompt] = useState('');
+  const parsed = task?.cron ? parseCron(task.cron) : null;
+  const [name, setName] = useState(task?.name ?? '');
+  const [kind, setKind] = useState<'message' | 'prompt'>(task?.kind ?? 'message');
+  const [schedule, setSchedule] = useState<'once' | 'cron'>(task?.cron ? 'cron' : 'once');
+  const [runAt, setRunAt] = useState(toLocalInput(task?.run_at ?? null));
+  const [repeat, setRepeat] = useState<Repeat>(parsed?.repeat ?? 'daily');
+  const [time, setTime] = useState(parsed?.time ?? '08:00');
+  const [days, setDays] = useState<number[]>(parsed?.days ?? [0]);
+  const [cron, setCron] = useState(task?.cron ?? '0 8 * * *');
+  const [targetType, setTargetType] = useState<'channel' | 'contact'>(
+    task?.target_type ?? 'channel'
+  );
+  const [targetKey, setTargetKey] = useState(task?.target_key ?? channels[0]?.key ?? '');
+  const [text, setText] = useState(task?.text ?? '');
+  const [prompt, setPrompt] = useState(task?.prompt ?? '');
   const [saving, setSaving] = useState(false);
 
   const people = contacts
@@ -158,11 +193,17 @@ function NewTaskForm({
     };
     setSaving(true);
     try {
-      await api.createAssistantTask(body);
-      toast.success('Task scheduled');
+      if (task) {
+        const { kind: _kind, ...changes } = body;
+        await api.updateAssistantTask(task.id, changes);
+        toast.success('Task updated');
+      } else {
+        await api.createAssistantTask(body);
+        toast.success('Task scheduled');
+      }
       onCreated();
     } catch (err) {
-      toast.error('Could not create task', {
+      toast.error(task ? 'Could not update task' : 'Could not create task', {
         description: err instanceof Error ? err.message : String(err),
       });
     } finally {
@@ -172,7 +213,7 @@ function NewTaskForm({
 
   return (
     <div className="space-y-3 rounded-xl border border-border bg-card p-4 shadow-sm">
-      <h3 className="text-sm font-semibold">New scheduled task</h3>
+      <h3 className="text-sm font-semibold">{task ? 'Edit task' : 'New scheduled task'}</h3>
       <div className="grid gap-3 sm:grid-cols-2">
         <div className="space-y-1.5">
           <Label htmlFor="task-name">Name</Label>
@@ -184,6 +225,7 @@ function NewTaskForm({
             id="task-kind"
             className={selectClass}
             value={kind}
+            disabled={task !== undefined}
             onChange={(e) => setKind(e.target.value as 'message' | 'prompt')}
           >
             <option value="message">Send a message</option>
@@ -370,7 +412,7 @@ function NewTaskForm({
           Cancel
         </Button>
         <Button className="flex-1 sm:flex-none" onClick={() => void submit()} disabled={saving}>
-          {saving ? 'Saving…' : 'Schedule'}
+          {saving ? 'Saving…' : task ? 'Save' : 'Schedule'}
         </Button>
       </div>
     </div>
@@ -388,6 +430,7 @@ export function AssistantTasksPanel({
 }) {
   const [tasks, setTasks] = useState<AssistantTask[] | null>(null);
   const [creating, setCreating] = useState(false);
+  const [editingTask, setEditingTask] = useState<string | null>(null);
   const [running, setRunning] = useState<string | null>(null);
 
   const refresh = useCallback(async () => {
@@ -461,7 +504,7 @@ export function AssistantTasksPanel({
         </div>
 
         {creating && (
-          <NewTaskForm
+          <TaskForm
             channels={channels}
             contacts={contacts}
             onCancel={() => setCreating(false)}
@@ -487,6 +530,22 @@ export function AssistantTasksPanel({
           <ul className="space-y-2">
             {tasks.map((task) => {
               const KindIcon = task.kind === 'message' ? Send : Bot;
+              if (task.id === editingTask) {
+                return (
+                  <li key={task.id}>
+                    <TaskForm
+                      channels={channels}
+                      contacts={contacts}
+                      task={task}
+                      onCancel={() => setEditingTask(null)}
+                      onCreated={() => {
+                        setEditingTask(null);
+                        void refresh();
+                      }}
+                    />
+                  </li>
+                );
+              }
               return (
                 <li
                   key={task.id}
@@ -550,6 +609,15 @@ export function AssistantTasksPanel({
                               <MessageSquare className="h-4 w-4" />
                             </Button>
                           )}
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            aria-label="Edit task"
+                            title="Edit"
+                            onClick={() => setEditingTask(task.id)}
+                          >
+                            <Pencil className="h-4 w-4" />
+                          </Button>
                           <Button
                             variant="ghost"
                             size="sm"

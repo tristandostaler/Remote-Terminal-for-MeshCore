@@ -352,6 +352,94 @@ class BotRunRepository:
         ]
 
     @staticmethod
+    async def per_bot(window_seconds: int) -> dict[str, Any]:
+        """Per-bot run counts over the window, split by what started each run.
+
+        ``commands`` are runs someone asked for (a keyword, or a DM the bot
+        answers by default); ``passive`` are runs on every in-scope message, which
+        a listening bot accumulates without anyone using it; ``scheduled`` are
+        cron runs; ``other`` are event and webhook runs. Test runs are excluded.
+        Only the newest ``MAX_RUNS_KEPT`` runs are stored; once that many are
+        kept, ``oldest_run_at`` is where the record now starts (``None`` before).
+        """
+        cutoff = int(time.time()) - window_seconds
+        async with db.readonly() as conn:
+            async with conn.execute(
+                """
+                SELECT r.bot_id AS bot_id, b.name AS name,
+                       COUNT(*) AS runs,
+                       COALESCE(SUM(r.replies), 0) AS replies,
+                       SUM(CASE WHEN r.result IN ('error', 'timeout') THEN 1 ELSE 0 END) AS errors,
+                       SUM(CASE WHEN r.trigger LIKE 'kw %' OR r.trigger = 'unmatched'
+                                THEN 1 ELSE 0 END) AS commands,
+                       SUM(CASE WHEN r.trigger LIKE 'message%' THEN 1 ELSE 0 END) AS passive,
+                       SUM(CASE WHEN r.trigger LIKE 'cron%' OR r.trigger = 'schedule'
+                                THEN 1 ELSE 0 END) AS scheduled,
+                       COUNT(DISTINCT CASE WHEN r.trigger LIKE 'kw %' OR r.trigger = 'unmatched'
+                                THEN COALESCE(r.sender_key, r.sender_name) END) AS command_users,
+                       MAX(r.started_at) AS last_run_at,
+                       ROUND(AVG(r.duration_ms)) AS avg_ms
+                FROM bot_runs r LEFT JOIN bots b ON b.id = r.bot_id
+                WHERE r.started_at >= ? AND r.test_run = 0
+                GROUP BY r.bot_id
+                """,
+                (cutoff,),
+            ) as cursor:
+                rows = await cursor.fetchall()
+            async with conn.execute(
+                """
+                SELECT bot_id, trigger, COUNT(*) AS count FROM bot_runs
+                WHERE started_at >= ? AND test_run = 0
+                GROUP BY bot_id, trigger ORDER BY count DESC
+                """,
+                (cutoff,),
+            ) as cursor:
+                trigger_rows = await cursor.fetchall()
+            async with conn.execute(
+                "SELECT MIN(started_at) AS oldest, COUNT(*) AS kept FROM bot_runs"
+            ) as cursor:
+                oldest = await cursor.fetchone()
+
+        triggers: dict[str, list[dict[str, Any]]] = {}
+        for row in trigger_rows:
+            triggers.setdefault(row["bot_id"], []).append(
+                {"trigger": row["trigger"], "count": row["count"]}
+            )
+        bots = []
+        for row in rows:
+            runs = row["runs"] or 0
+            commands = row["commands"] or 0
+            passive = row["passive"] or 0
+            scheduled = row["scheduled"] or 0
+            bots.append(
+                {
+                    "bot_id": row["bot_id"],
+                    "name": row["name"] or "deleted",
+                    "runs": runs,
+                    "replies": row["replies"] or 0,
+                    "errors": row["errors"] or 0,
+                    "commands": commands,
+                    "passive": passive,
+                    "scheduled": scheduled,
+                    "other": runs - commands - passive - scheduled,
+                    "command_users": row["command_users"] or 0,
+                    "last_run_at": row["last_run_at"],
+                    "avg_duration_ms": int(row["avg_ms"]) if row["avg_ms"] is not None else None,
+                    "triggers": triggers.get(row["bot_id"], [])[:8],
+                }
+            )
+        bots.sort(key=lambda b: (-b["commands"], -b["replies"], -b["runs"]))
+        return {
+            "since": cutoff,
+            "oldest_run_at": (
+                oldest["oldest"]
+                if oldest and (oldest["kept"] or 0) >= BotRunRepository.MAX_RUNS_KEPT
+                else None
+            ),
+            "bots": bots,
+        }
+
+    @staticmethod
     async def stats(window_seconds: int) -> dict[str, Any]:
         """Aggregate dashboard stats over the window (test runs excluded)."""
         cutoff = int(time.time()) - window_seconds

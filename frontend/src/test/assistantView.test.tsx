@@ -42,6 +42,7 @@ function conversation(overrides: Partial<AssistantConversation> = {}): Assistant
     messages: [],
     pending_tool_calls: [],
     busy: false,
+    can_continue: false,
     ...overrides,
   };
 }
@@ -166,6 +167,137 @@ describe('AssistantView', () => {
     render(<AssistantView channels={[]} contacts={[]} />);
     await user.type(screen.getByPlaceholderText('Ask the assistant…'), 'hello{Enter}');
     expect(await screen.findByText('Claude rejected the API key')).toBeInTheDocument();
+  });
+});
+
+const USER_TURN = {
+  id: 1,
+  role: 'user' as const,
+  content: [
+    { type: 'text', text: '<context>Operator time: now</context>' },
+    { type: 'text', text: 'how is the mesh?' },
+  ],
+  created_at: 1,
+};
+
+const ANSWERED = conversation({
+  title: 'how is the mesh?',
+  messages: [
+    USER_TURN,
+    {
+      id: 2,
+      role: 'assistant',
+      provider: 'claude',
+      content: [{ type: 'text', text: 'All quiet.' }],
+      created_at: 2,
+    },
+  ],
+});
+
+describe('AssistantView chat actions', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('retries a failed answer without sending the message again', async () => {
+    let failed = false;
+    const calls: string[] = [];
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = String(input);
+      const method = (init?.method ?? 'GET').toUpperCase();
+      calls.push(`${method} ${url.replace(/^.*\/api/, '')}`);
+      if (url.endsWith('/assistant/settings')) return jsonResponse(settings());
+      if (url.endsWith('/assistant/conversations') && method === 'GET') return jsonResponse([]);
+      if (url.endsWith('/assistant/conversations')) return jsonResponse(conversation());
+      if (url.endsWith('/messages')) {
+        failed = true;
+        return jsonResponse({ detail: 'Overloaded, try again' }, 502);
+      }
+      if (url.endsWith('/retry')) return jsonResponse(ANSWERED);
+      return jsonResponse(
+        failed ? conversation({ messages: [USER_TURN], can_continue: true }) : conversation()
+      );
+    });
+    const user = userEvent.setup();
+    render(<AssistantView channels={[]} contacts={[]} />);
+    await user.type(screen.getByPlaceholderText('Ask the assistant…'), 'how is the mesh?{Enter}');
+    expect(await screen.findByText('Overloaded, try again')).toBeInTheDocument();
+
+    await user.click(await screen.findByRole('button', { name: 'Retry' }));
+    expect(await screen.findByText('All quiet.')).toBeInTheDocument();
+    expect(calls.filter((c) => c.endsWith('/messages'))).toHaveLength(1);
+    expect(calls).toContain('POST /assistant/conversations/c1/retry');
+  });
+
+  it('edits a sent message and regenerates an answer', async () => {
+    const edits: unknown[] = [];
+    let regenerated = 0;
+    mockFetch([
+      ['GET /assistant/settings', () => settings()],
+      ['GET /assistant/conversations', () => []],
+      ['POST /assistant/conversations', () => conversation({ title: '' })],
+      ['POST /assistant/conversations/c1/messages', () => ANSWERED],
+      ['GET /assistant/conversations/c1', () => ANSWERED],
+      [
+        'PATCH /assistant/conversations/c1/messages/1',
+        (init) => {
+          edits.push(JSON.parse(String(init?.body)));
+          return ANSWERED;
+        },
+      ],
+      [
+        'POST /assistant/conversations/c1/regenerate',
+        () => {
+          regenerated += 1;
+          return ANSWERED;
+        },
+      ],
+    ]);
+    const user = userEvent.setup();
+    render(<AssistantView channels={[]} contacts={[]} />);
+    await user.type(screen.getByPlaceholderText('Ask the assistant…'), 'how is the mesh?{Enter}');
+    expect(await screen.findByText('All quiet.')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Regenerate answer' }));
+    await waitFor(() => expect(regenerated).toBe(1));
+
+    await user.click(await screen.findByRole('button', { name: 'Edit message' }));
+    const box = screen.getByLabelText('Edit message');
+    await user.clear(box);
+    await user.type(box, 'any outages?');
+    await user.click(screen.getByRole('button', { name: 'Save & send' }));
+    await waitFor(() => expect(edits).toHaveLength(1));
+    expect(edits[0]).toMatchObject({ text: 'any outages?' });
+  });
+
+  it('stops the answer being written', async () => {
+    let finish: (value: Response) => void = () => {};
+    const stops: string[] = [];
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = String(input);
+      const method = (init?.method ?? 'GET').toUpperCase();
+      if (url.endsWith('/assistant/settings')) return jsonResponse(settings());
+      if (url.endsWith('/assistant/conversations') && method === 'GET') return jsonResponse([]);
+      if (url.endsWith('/assistant/conversations')) return jsonResponse(conversation());
+      if (url.endsWith('/messages')) {
+        return new Promise<Response>((resolve) => {
+          finish = resolve;
+        });
+      }
+      if (url.endsWith('/stop')) {
+        stops.push(url);
+        finish(jsonResponse(conversation({ messages: [USER_TURN] })));
+        return jsonResponse(conversation({ busy: true }));
+      }
+      return jsonResponse(conversation({ busy: true, messages: [USER_TURN] }));
+    });
+    const user = userEvent.setup();
+    render(<AssistantView channels={[]} contacts={[]} />);
+    await user.type(screen.getByPlaceholderText('Ask the assistant…'), 'long job{Enter}');
+
+    await user.click(await screen.findByRole('button', { name: 'Stop answer' }));
+    await waitFor(() => expect(stops).toHaveLength(1));
+    expect(await screen.findByRole('button', { name: 'Send' })).toBeInTheDocument();
   });
 });
 

@@ -1752,6 +1752,7 @@ export interface Bot {
   declared_crons: string[];
   declared_events: string[];
   declared_webhooks: string[];
+  listens_to_all_messages?: boolean;
   is_legacy: boolean;
   load_error: string | null;
   runs_24h: number;
@@ -2003,6 +2004,8 @@ export interface AssistantMessageRecord {
   role: 'user' | 'assistant';
   content: AssistantContentBlock[];
   created_at: number;
+  /** Provider that wrote an assistant turn; "stop" marks the note left by a stopped answer. */
+  provider?: string | null;
 }
 
 export interface AssistantPendingToolCall {
@@ -2017,6 +2020,8 @@ export interface AssistantConversation extends AssistantConversationSummary {
   messages: AssistantMessageRecord[];
   pending_tool_calls: AssistantPendingToolCall[];
   busy: boolean;
+  /** The last answer failed or was cut short and can be retried. */
+  can_continue: boolean;
 }
 
 export interface AssistantTask {

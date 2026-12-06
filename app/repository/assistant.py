@@ -164,10 +164,32 @@ class AssistantConversationRepository:
         )
 
     @staticmethod
+    async def supersede_from(conversation_id: str, message_id: int) -> int:
+        """Retire ``message_id`` and every later turn (edit / regenerate). Returns the count.
+
+        The rows stay, stamped ``superseded_at``; their content is never touched.
+        """
+        now = int(time.time())
+        async with db.tx() as conn:
+            async with conn.execute(
+                "UPDATE assistant_messages SET superseded_at = ? WHERE conversation_id = ? "
+                "AND id >= ? AND superseded_at IS NULL",
+                (now, conversation_id, message_id),
+            ) as cursor:
+                count = cursor.rowcount
+            await conn.execute(
+                "UPDATE assistant_conversations SET updated_at = ? WHERE id = ?",
+                (now, conversation_id),
+            )
+        return count
+
+    @staticmethod
     async def get_messages(conversation_id: str) -> list[AssistantMessageRecord]:
+        """The live history, oldest first (superseded turns left out)."""
         async with db.readonly() as conn:
             async with conn.execute(
-                "SELECT * FROM assistant_messages WHERE conversation_id = ? ORDER BY id",
+                "SELECT * FROM assistant_messages WHERE conversation_id = ? "
+                "AND superseded_at IS NULL ORDER BY id",
                 (conversation_id,),
             ) as cursor:
                 rows = await cursor.fetchall()
