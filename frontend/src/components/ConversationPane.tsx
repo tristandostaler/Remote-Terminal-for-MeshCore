@@ -37,6 +37,9 @@ const VisualizerView = lazy(() =>
 const StatisticsView = lazy(() =>
   import('./StatisticsView').then((m) => ({ default: m.StatisticsView }))
 );
+const AssistantView = lazy(() =>
+  import('./assistant/AssistantView').then((m) => ({ default: m.AssistantView }))
+);
 const OwnerOutreachView = lazy(() =>
   import('./OwnerOutreachView').then((m) => ({ default: m.OwnerOutreachView }))
 );
@@ -374,6 +377,14 @@ export function ConversationPane({
     return (
       <Suspense fallback={<LoadingPane label="Loading live comparison..." />}>
         <LiveCompareView channels={channels} onOpenSettings={onOpenLiveFeedSettings} />
+      </Suspense>
+    );
+  }
+
+  if (activeConversation.type === 'assistant') {
+    return (
+      <Suspense fallback={<LoadingPane label="Loading assistant..." />}>
+        <AssistantView channels={channels} contacts={contacts} />
       </Suspense>
     );
   }

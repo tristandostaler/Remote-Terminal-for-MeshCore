@@ -17,6 +17,7 @@ dependencies = [
     "apprise>=1.9.8",
     "boto3>=1.38.0",
     "pywebpush>=0.14.0",
+    "anthropic>=2.17",
 ]
 
 # Optional: the AEIC neural image codec (see app/imaging/aeic/AGENTS_aeic.md).

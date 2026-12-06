@@ -91,6 +91,13 @@ API_TAGS_METADATA: list[dict[str, Any]] = [
             "(live.meshcore.ca) and compare them with what this node heard."
         ),
     },
+    {
+        "name": "assistant",
+        "description": (
+            "AI assistant (Claude): settings, chat conversations with tool use and operator "
+            "approval, and scheduled tasks (timed sends and unattended prompts)."
+        ),
+    },
 ]
 
 SWAGGER_UI_CSS_URL = "https://cdn.jsdelivr.net/npm/swagger-ui-dist@5/swagger-ui.css"

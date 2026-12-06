@@ -183,7 +183,7 @@ export function StatusBar({
   };
 
   return (
-    <header className="flex items-center gap-3 px-4 py-2.5 bg-card border-b border-border text-xs">
+    <header className="flex min-w-0 items-center gap-2 px-3 sm:gap-3 sm:px-4 py-2.5 bg-card border-b border-border text-xs">
       {/* Mobile menu button - only visible on small screens */}
       {onMenuClick && (
         <button
@@ -195,7 +195,7 @@ export function StatusBar({
         </button>
       )}
 
-      <h1 className="text-base font-semibold tracking-tight mr-auto text-foreground flex items-center gap-1.5">
+      <h1 className="min-w-0 text-base font-semibold tracking-tight mr-auto text-foreground flex items-center gap-1.5">
         <svg
           className="h-4 w-4 shrink-0 text-white"
           viewBox="0 0 512 512"
@@ -206,10 +206,10 @@ export function StatusBar({
           <path d="m256 343.04c-5.6875 0-10.809 0.57031-15.93 2.2773l-106.38-135.96c-9.1016 10.809-20.48 19.344-32.996 25.602l106.38 135.96c-5.1211 8.5352-7.3945 18.203-7.3945 28.445 0 31.289 25.031 56.32 56.32 56.32s56.32-25.031 56.32-56.32c0-31.293-25.031-56.324-56.32-56.324z" />
           <path d="m356.69 114.91c3.9805-13.652 10.238-26.738 19.344-37.547-38.113-13.652-78.508-21.047-120.04-21.047-59.164 0-115.48 14.789-166.12 42.668-9.1016-6.8281-21.051-10.809-33.562-10.809-31.289-0.57031-56.32 25.027-56.32 55.75 0 31.289 25.031 56.32 56.32 56.32 31.289 0 56.32-25.031 56.32-56.32 0-3.4141-0.57031-6.8281-1.1367-9.6719 44.371-23.895 93.297-36.41 144.5-36.41 34.703 0 68.836 5.6914 100.69 17.066z" />
         </svg>
-        RemoteTerm
+        <span className="truncate">RemoteTerm</span>
       </h1>
 
-      <div className="flex items-center gap-1.5" role="status" aria-label={statusLabel}>
+      <div className="flex shrink-0 items-center gap-1.5" role="status" aria-label={statusLabel}>
         <div
           className={cn(
             'w-2 h-2 rounded-full transition-colors',
@@ -263,7 +263,7 @@ export function StatusBar({
         <button
           onClick={handleReconnect}
           disabled={reconnecting}
-          className="px-3 py-1 bg-warning/10 border border-warning/20 text-warning rounded-md text-xs cursor-pointer hover:bg-warning/15 transition-colors disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="shrink-0 whitespace-nowrap px-2 sm:px-3 py-1 bg-warning/10 border border-warning/20 text-warning rounded-md text-xs cursor-pointer hover:bg-warning/15 transition-colors disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           {reconnecting ? 'Reconnecting...' : radioState === 'paused' ? 'Connect' : 'Reconnect'}
         </button>
@@ -271,7 +271,7 @@ export function StatusBar({
       <button
         onClick={onSettingsClick}
         className={cn(
-          'px-3 py-1.5 rounded-md text-xs cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+          'shrink-0 whitespace-nowrap px-2 sm:px-3 py-1.5 rounded-md text-xs cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
           settingsMode
             ? 'bg-status-connected/15 border border-status-connected/30 text-status-connected hover:bg-status-connected/25'
             : 'bg-secondary border border-border text-muted-foreground hover:bg-accent hover:text-foreground'
@@ -281,7 +281,7 @@ export function StatusBar({
       </button>
       <button
         onClick={handleThemeToggle}
-        className="p-0.5 text-muted-foreground hover:text-foreground transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-sm"
+        className="shrink-0 p-0.5 text-muted-foreground hover:text-foreground transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-sm"
         title={currentTheme === 'light' ? 'Switch to classic theme' : 'Switch to light theme'}
         aria-label={currentTheme === 'light' ? 'Switch to classic theme' : 'Switch to light theme'}
       >

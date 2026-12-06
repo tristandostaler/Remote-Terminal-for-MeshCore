@@ -628,7 +628,9 @@ type ConversationType =
   /** Node vs live.meshcore.ca channel-message comparison. */
   | 'liveCompare'
   /** Nodes whose owner is worth telling about a problem (drifting clocks). */
-  | 'ownerOutreach';
+  | 'ownerOutreach'
+  /** AI assistant chat, scheduled tasks and provider settings. */
+  | 'assistant';
 
 export interface Conversation {
   type: ConversationType;
@@ -1910,4 +1912,142 @@ export interface BotStats {
   top_users: BotStatsRanked[];
   error_bots: BotStatsRanked[];
   runs_by_hour: { timestamp: number; count: number }[];
+}
+
+// ---------------------------------------------------------------------------
+// AI assistant (backend: app/assistant/, routes /api/assistant/*)
+// ---------------------------------------------------------------------------
+
+export type AssistantEffort = 'low' | 'medium' | 'high' | 'xhigh' | 'max';
+
+export type AssistantProvider = 'claude' | 'deepseek' | 'gemini';
+/** 'account': spend the signed-in DeepSeek account's balance; 'api_key': a DeepSeek API key. */
+export type AssistantDeepSeekAuth = 'account' | 'api_key';
+
+export interface AssistantSettings {
+  provider: AssistantProvider;
+  /** Claude model. */
+  model: string;
+  /** Claude effort. */
+  effort: AssistantEffort;
+  require_approval: boolean;
+  max_tool_rounds: number;
+  custom_instructions: string;
+  api_key_set: boolean;
+  api_key_from_env: boolean;
+  deepseek_model: string;
+  deepseek_auth: AssistantDeepSeekAuth;
+  deepseek_api_key_set: boolean;
+  deepseek_api_key_from_env: boolean;
+  deepseek_account_signed_in: boolean;
+  deepseek_account_label: string;
+  gemini_model: string;
+  gemini_api_key_set: boolean;
+  /** GEMINI_API_KEY or GOOGLE_API_KEY is set in the server environment. */
+  gemini_api_key_from_env: boolean;
+  /** Whether the selected provider has a credential to call with. */
+  ready: boolean;
+}
+
+export interface AssistantDeepSeekLoginStatus {
+  status: 'idle' | 'pending' | 'signed_in' | 'failed' | 'expired';
+  authorize_url: string | null;
+  redirect_uri: string | null;
+  expires_at: number | null;
+  error: string | null;
+  account_label: string;
+}
+
+export interface AssistantSettingsUpdate {
+  provider?: AssistantProvider;
+  model?: string;
+  effort?: AssistantEffort;
+  require_approval?: boolean;
+  max_tool_rounds?: number;
+  custom_instructions?: string;
+  /** Empty string clears the stored key. */
+  api_key?: string;
+  deepseek_model?: string;
+  deepseek_auth?: AssistantDeepSeekAuth;
+  /** Empty string clears the stored key. */
+  deepseek_api_key?: string;
+  gemini_model?: string;
+  /** Empty string clears the stored key. */
+  gemini_api_key?: string;
+}
+
+export interface AssistantConversationSummary {
+  id: string;
+  title: string;
+  origin: 'chat' | 'task';
+  task_id: string | null;
+  created_at: number;
+  updated_at: number;
+}
+
+/** A provider-format content block, stored verbatim (text, tool_use, tool_result, thinking, ...). */
+export interface AssistantContentBlock {
+  type: string;
+  text?: string;
+  id?: string;
+  name?: string;
+  input?: Record<string, unknown>;
+  tool_use_id?: string;
+  content?: unknown;
+  is_error?: boolean;
+  [key: string]: unknown;
+}
+
+export interface AssistantMessageRecord {
+  id: number;
+  role: 'user' | 'assistant';
+  content: AssistantContentBlock[];
+  created_at: number;
+}
+
+export interface AssistantPendingToolCall {
+  id: string;
+  name: string;
+  input: Record<string, unknown>;
+  summary: string;
+  needs_approval: boolean;
+}
+
+export interface AssistantConversation extends AssistantConversationSummary {
+  messages: AssistantMessageRecord[];
+  pending_tool_calls: AssistantPendingToolCall[];
+  busy: boolean;
+}
+
+export interface AssistantTask {
+  id: string;
+  name: string;
+  kind: 'message' | 'prompt';
+  cron: string | null;
+  run_at: number | null;
+  timezone: string;
+  target_type: 'channel' | 'contact' | null;
+  target_key: string | null;
+  target_name: string | null;
+  text: string | null;
+  prompt: string | null;
+  enabled: boolean;
+  next_run_at: number | null;
+  last_run_at: number | null;
+  last_result: string | null;
+  last_conversation_id: string | null;
+  created_at: number;
+}
+
+export interface AssistantTaskCreate {
+  name: string;
+  kind: 'message' | 'prompt';
+  cron?: string | null;
+  run_at?: number | null;
+  timezone: string;
+  target_type?: 'channel' | 'contact' | null;
+  target_key?: string | null;
+  text?: string | null;
+  prompt?: string | null;
+  enabled?: boolean;
 }

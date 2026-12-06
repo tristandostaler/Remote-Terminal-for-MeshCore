@@ -63,6 +63,7 @@ from app.radio_sync import (
 )
 from app.routers import (
     aeic_images,
+    assistant,
     bots,
     channels,
     contacts,
@@ -160,6 +161,15 @@ async def lifespan(app: FastAPI):
     except Exception:
         logger.exception("Failed to start bot engine")
 
+    # AI assistant scheduled tasks (timed sends, unattended prompts). Idle when
+    # no task is due; a prompt task needs an API key only when it fires.
+    from app.assistant.tasks import task_scheduler
+
+    try:
+        await task_scheduler.start()
+    except Exception:
+        logger.exception("Failed to start the assistant task scheduler")
+
     # Make sending AI pictures work without anyone downloading 958 MiB: the
     # send half is 65 MiB, and unlike reconstruction it costs no memory worth
     # worrying about. Never blocks startup and never raises -- a server with no
@@ -202,6 +212,7 @@ async def lifespan(app: FastAPI):
             await startup_radio_task
         except asyncio.CancelledError:
             pass
+    await task_scheduler.stop()
     await bot_engine.stop()
     await fanout_manager.stop_all()
     await radio_manager.stop_connection_monitor()
@@ -274,6 +285,7 @@ app.include_router(health.router, prefix="/api")
 app.include_router(debug.router, prefix="/api")
 app.include_router(fanout.router, prefix="/api")
 app.include_router(bots.router, prefix="/api")
+app.include_router(assistant.router, prefix="/api")
 app.include_router(bots.hooks_router, prefix="/api")
 app.include_router(radio.router, prefix="/api")
 app.include_router(contacts.router, prefix="/api")

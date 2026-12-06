@@ -102,6 +102,15 @@ describe('parseHashConversation', () => {
     ).toBe('#owner-outreach');
   });
 
+  it('parses #assistant as the assistant tool', () => {
+    window.location.hash = '#assistant';
+
+    expect(parseHashConversation()).toEqual({ type: 'assistant', name: 'assistant' });
+    expect(getConversationHash({ type: 'assistant', id: 'assistant', name: 'Assistant' })).toBe(
+      '#assistant'
+    );
+  });
+
   it('redirects the legacy #settings/statistics hash to the statistics tool', () => {
     window.location.hash = '#settings/statistics';
 
