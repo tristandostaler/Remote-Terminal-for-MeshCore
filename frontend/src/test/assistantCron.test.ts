@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { buildCron, describeCron } from '../components/assistant/AssistantTasksPanel';
+import { buildCron, describeCron, parseCron } from '../components/assistant/AssistantTasksPanel';
 
 describe('assistant schedule helpers', () => {
   it('builds cron from the repeat picker (weekdays count from Monday = 0)', () => {
@@ -20,5 +20,15 @@ describe('assistant schedule helpers', () => {
     expect(describeCron('0 */2 * * *')).toBe('Every 2 hours at :00');
     expect(describeCron('0 9 1 * *')).toMatch(/^Monthly on day 1 at /);
     expect(describeCron('*/5 1-3 * * *')).toBe('*/5 1-3 * * *');
+  });
+
+  it('reads a stored cron back into the picker (round trip)', () => {
+    for (const cron of ['5 8 * * *', '30 7 * * 0-4', '0 9 * * 5,6', '0 20 * * 1,3', '15 * * * *']) {
+      const { repeat, time, days } = parseCron(cron);
+      expect(repeat).not.toBe('custom');
+      expect(buildCron(repeat, time, days, '')).toBe(cron);
+    }
+    expect(parseCron('0 */2 * * *').repeat).toBe('custom');
+    expect(parseCron('0 9 1 * *').repeat).toBe('custom');
   });
 });

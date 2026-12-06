@@ -30,6 +30,9 @@ from app.models import (
     AssistantDeepSeekLoginComplete,
     AssistantDeepSeekLoginStart,
     AssistantDeepSeekLoginStatus,
+    AssistantEditMessageRequest,
+    AssistantRenameConversationRequest,
+    AssistantRunRequest,
     AssistantSendRequest,
     AssistantSettings,
     AssistantSettingsUpdate,
@@ -190,6 +193,72 @@ async def send_message(conversation_id: str, body: AssistantSendRequest) -> Assi
     except AssistantProviderError as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from exc
     return await _conversation_or_404(conversation_id)
+
+
+@router.patch("/conversations/{conversation_id}", response_model=AssistantConversation)
+async def rename_conversation(
+    conversation_id: str, body: AssistantRenameConversationRequest
+) -> AssistantConversation:
+    """Rename a conversation."""
+    await _conversation_or_404(conversation_id)
+    await AssistantConversationRepository.rename(conversation_id, " ".join(body.title.split()))
+    return await _conversation_or_404(conversation_id)
+
+
+@router.post("/conversations/{conversation_id}/stop", response_model=AssistantConversation)
+async def stop_answer(conversation_id: str) -> AssistantConversation:
+    """Stop the answer being written. A tool already running finishes first."""
+    await _conversation_or_404(conversation_id)
+    if not assistant_engine.stop(conversation_id):
+        raise HTTPException(status_code=409, detail="Nothing is running in this conversation")
+    return await _conversation_or_404(conversation_id)
+
+
+async def _run(conversation_id: str, action) -> AssistantConversation:
+    await _conversation_or_404(conversation_id)
+    if assistant_engine.is_busy(conversation_id):
+        raise HTTPException(status_code=409, detail="The assistant is still working here")
+    try:
+        await action()
+    except LookupError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except AssistantProviderError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+    return await _conversation_or_404(conversation_id)
+
+
+@router.post("/conversations/{conversation_id}/retry", response_model=AssistantConversation)
+async def retry_answer(conversation_id: str, body: AssistantRunRequest) -> AssistantConversation:
+    """Try again after an answer failed or was stopped (nothing is replaced)."""
+    return await _run(
+        conversation_id, lambda: assistant_engine.retry(conversation_id, body.timezone)
+    )
+
+
+@router.post("/conversations/{conversation_id}/regenerate", response_model=AssistantConversation)
+async def regenerate_answer(
+    conversation_id: str, body: AssistantRunRequest
+) -> AssistantConversation:
+    """Answer the operator's last message again; the previous answer is replaced."""
+    return await _run(
+        conversation_id, lambda: assistant_engine.regenerate(conversation_id, body.timezone)
+    )
+
+
+@router.patch(
+    "/conversations/{conversation_id}/messages/{message_id}",
+    response_model=AssistantConversation,
+)
+async def edit_message(
+    conversation_id: str, message_id: int, body: AssistantEditMessageRequest
+) -> AssistantConversation:
+    """Edit one of the operator's messages: it and everything after it are replaced."""
+    return await _run(
+        conversation_id,
+        lambda: assistant_engine.edit_message(
+            conversation_id, message_id, body.text, body.timezone
+        ),
+    )
 
 
 @router.post("/conversations/{conversation_id}/approval", response_model=AssistantConversation)

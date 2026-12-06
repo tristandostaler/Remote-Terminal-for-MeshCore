@@ -79,6 +79,21 @@ the message path.
   back unchanged — thinking blocks included. Current Claude models bind thinking
   blocks to the conversation that produced them; editing, reordering or dropping
   a stored block breaks that. Never "clean up" stored turns; append instead.
+- **Edit and regenerate supersede a tail, never rewrite it.** Editing an operator
+  message (`PATCH …/messages/{id}`) or regenerating the last answer stamps that
+  turn and every later one with `superseded_at` (migration 096);
+  `get_messages` leaves them out of the view and the replay. The live prefix
+  stays byte-identical, nothing is deleted, and an edit of a message whose turn
+  answered pending calls re-answers them ("superseded") in the new turn. Effects
+  of tools that already ran (a message sent on the mesh) are not undone.
+- **Stop is cooperative.** `stop` cancels the provider call in flight
+  (`_inflight`) and the loop raises `AssistantStopped` at its next step; a tool
+  that is already running finishes. `_close_stopped` answers calls that never
+  ran with `STOPPED_RESULT` and appends an assistant note (`provider = "stop"`,
+  replayed in portable form) so the history keeps alternating.
+- **Retry needs no new turn.** A failed answer leaves the history ending on a
+  user turn (`can_continue`); `retry` runs the loop again from there, so the
+  operator's message is never stored twice.
 - **Provider-specific content belongs to the provider that wrote it.** Each
   assistant turn stores its `provider`; `replay_messages` sends turns written by
   another provider in a portable form — only text and tool calls, without
@@ -118,5 +133,6 @@ the message path.
 `tests/test_assistant_gemini.py` (Gemini translation, signature round trip
 through the engine, errors), `tests/test_assistant_deepseek.py` (DeepSeek request shape over a mock transport,
 provider switching, the sign-in flow against a fake platform, loopback included),
-`tests/test_migrations/test_migration_095.py`,
-`frontend/src/test/assistantView.test.tsx`.
+`tests/test_assistant_actions.py` (retry, regenerate, edit, stop, rename),
+`tests/test_migrations/test_migration_095.py`, `test_migration_096.py`,
+`frontend/src/test/assistantView.test.tsx`, `frontend/src/test/assistantCron.test.ts`.

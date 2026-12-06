@@ -1137,6 +1137,32 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ approve, timezone }),
     }),
+  /** Stop the answer being written; the pending send/approval request then resolves. */
+  stopAssistant: (id: string) =>
+    fetchJson<AssistantConversation>(`/assistant/conversations/${id}/stop`, { method: 'POST' }),
+  /** Try again after a failed or stopped answer (nothing is replaced). */
+  retryAssistant: (id: string, timezone: string) =>
+    fetchJson<AssistantConversation>(`/assistant/conversations/${id}/retry`, {
+      method: 'POST',
+      body: JSON.stringify({ timezone }),
+    }),
+  /** Answer the last message again, replacing the previous answer. */
+  regenerateAssistant: (id: string, timezone: string) =>
+    fetchJson<AssistantConversation>(`/assistant/conversations/${id}/regenerate`, {
+      method: 'POST',
+      body: JSON.stringify({ timezone }),
+    }),
+  /** Edit one of the operator's messages: it and everything after it are replaced. */
+  editAssistantMessage: (id: string, messageId: number, text: string, timezone: string) =>
+    fetchJson<AssistantConversation>(`/assistant/conversations/${id}/messages/${messageId}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ text, timezone }),
+    }),
+  renameAssistantConversation: (id: string, title: string) =>
+    fetchJson<AssistantConversation>(`/assistant/conversations/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ title }),
+    }),
   getAssistantTasks: () => fetchJson<AssistantTask[]>('/assistant/tasks'),
   createAssistantTask: (body: AssistantTaskCreate) =>
     fetchJson<AssistantTask>('/assistant/tasks', { method: 'POST', body: JSON.stringify(body) }),

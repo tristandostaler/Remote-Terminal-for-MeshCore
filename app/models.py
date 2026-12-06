@@ -2887,10 +2887,29 @@ class AssistantConversation(AssistantConversationSummary):
     messages: list[AssistantMessageRecord] = Field(default_factory=list)
     pending_tool_calls: list[AssistantPendingToolCall] = Field(default_factory=list)
     busy: bool = False
+    can_continue: bool = Field(
+        default=False,
+        description="The last answer failed or was cut short and can be retried",
+    )
 
 
 class AssistantCreateConversationRequest(BaseModel):
     title: str | None = Field(default=None, max_length=200)
+
+
+class AssistantRenameConversationRequest(BaseModel):
+    title: str = Field(min_length=1, max_length=200)
+
+
+class AssistantRunRequest(BaseModel):
+    """Retry or regenerate: only the operator's time zone is needed."""
+
+    timezone: str | None = None
+
+
+class AssistantEditMessageRequest(BaseModel):
+    text: str = Field(min_length=1, max_length=20000)
+    timezone: str | None = None
 
 
 class AssistantSendRequest(BaseModel):
