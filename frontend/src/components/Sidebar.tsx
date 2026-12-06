@@ -15,6 +15,7 @@ import {
   Logs,
   Map,
   Search as SearchIcon,
+  Sparkles,
   SquarePen,
   X,
 } from 'lucide-react';
@@ -895,6 +896,18 @@ export function Sidebar({
               type: 'liveCompare',
               id: 'liveCompare',
               name: 'Live Compare',
+            }),
+        }),
+        renderSidebarActionRow({
+          key: 'tool-assistant',
+          active: isActive('assistant', 'assistant'),
+          icon: <Sparkles className="h-4 w-4" />,
+          label: 'Assistant',
+          onClick: () =>
+            handleSelectConversation({
+              type: 'assistant',
+              id: 'assistant',
+              name: 'Assistant',
             }),
         }),
         renderSidebarActionRow({

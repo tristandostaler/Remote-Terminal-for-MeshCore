@@ -26,11 +26,28 @@ def cleanup_test_db_dir():
     shutil.rmtree(_TEST_DB_DIR, ignore_errors=True)
 
 
+@pytest.fixture(autouse=True)
+def fresh_radio_operation_lock():
+    """Give every test its own radio operation lock.
+
+    ``radio_manager`` is a process-wide singleton, but each async test runs on a
+    new event loop. An asyncio.Lock binds to the loop that first waits on it, and
+    a background task torn down with an earlier test's loop can leave it held,
+    so a later test would fail with "bound to a different event loop".
+    """
+    from app.radio import radio_manager
+
+    radio_manager._operation_lock = None
+    yield
+    radio_manager._operation_lock = None
+
+
 @pytest.fixture
 async def test_db():
     """Create an in-memory test database with schema + migrations."""
     from app.repository import (
         aeic_image,
+        assistant,
         channels,
         contact_owner,
         contact_telemetry,
@@ -53,6 +70,7 @@ async def test_db():
     await db.connect()
 
     submodules = [
+        assistant,
         contacts,
         channels,
         messages,

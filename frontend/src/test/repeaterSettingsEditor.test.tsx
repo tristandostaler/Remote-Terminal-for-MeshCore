@@ -110,7 +110,7 @@ describe('SettingsEditorPane', () => {
     );
 
     // The group opens itself because it has values to show.
-    const input = await screen.findByLabelText(/Max Flood Hops/);
+    const input = await screen.findByLabelText(/^Max Flood Hops/);
     expect(input).toHaveValue(3);
 
     fireEvent.change(input, { target: { value: '5' } });
@@ -132,7 +132,7 @@ describe('SettingsEditorPane', () => {
       }
     );
 
-    expect(await screen.findByLabelText(/Duty Cycle Limit/)).toBeDisabled();
+    expect(await screen.findByLabelText(/^Duty Cycle Limit/)).toBeDisabled();
     expect(screen.getByText('Not supported by this firmware')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Apply/ })).toBeDisabled();
   });
@@ -150,7 +150,7 @@ describe('SettingsEditorPane', () => {
       }
     );
 
-    const input = await screen.findByLabelText(/Guest Password/);
+    const input = await screen.findByLabelText(/^Guest Password/);
     expect(input).toHaveAttribute('type', 'password');
     expect(input).toHaveValue('');
   });
@@ -163,12 +163,12 @@ describe('SettingsEditorPane', () => {
       }
     );
 
-    fireEvent.change(await screen.findByLabelText(/Max Flood Hops/), { target: { value: '7' } });
+    fireEvent.change(await screen.findByLabelText(/^Max Flood Hops/), { target: { value: '7' } });
     expect(screen.getByRole('button', { name: /Apply 1 change/ })).toBeEnabled();
 
     fireEvent.click(screen.getByRole('button', { name: 'Revert' }));
 
-    expect(await screen.findByLabelText(/Max Flood Hops/)).toHaveValue(3);
+    expect(await screen.findByLabelText(/^Max Flood Hops/)).toHaveValue(3);
     expect(onApply).not.toHaveBeenCalled();
   });
 });

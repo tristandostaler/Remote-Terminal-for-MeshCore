@@ -2754,3 +2754,197 @@ class BotLogEntry(BaseModel):
     level: str
     source: str
     message: str
+
+
+# ---------------------------------------------------------------------------
+# AI assistant (app/assistant/, see app/assistant/AGENTS_assistant.md)
+# ---------------------------------------------------------------------------
+
+AssistantProvider = Literal["claude", "deepseek", "gemini"]
+AssistantDeepSeekAuth = Literal["account", "api_key"]
+AssistantEffort = Literal["low", "medium", "high", "xhigh", "max"]
+
+
+class AssistantSettings(BaseModel):
+    provider: AssistantProvider = "claude"
+    model: str = Field(default="claude-opus-5-5", description="Claude model")
+    effort: AssistantEffort = Field(default="medium", description="Claude effort level")
+    require_approval: bool = Field(
+        default=True,
+        description=(
+            "When true, every tool call that changes something (sends, settings, bots, "
+            "schedules) waits for the operator to approve it in the chat"
+        ),
+    )
+    max_tool_rounds: int = Field(default=25, ge=1, le=100)
+    custom_instructions: str = ""
+    api_key_set: bool = Field(
+        default=False, description="Whether an API key is stored (the key itself is never returned)"
+    )
+    api_key_from_env: bool = Field(
+        default=False, description="Whether ANTHROPIC_API_KEY is set in the server environment"
+    )
+    deepseek_model: str = "deepseek-v4-pro"
+    deepseek_auth: AssistantDeepSeekAuth = Field(
+        default="account",
+        description=(
+            "How DeepSeek is reached: 'account' spends the signed-in DeepSeek account's "
+            "balance, 'api_key' uses a DeepSeek API key"
+        ),
+    )
+    deepseek_api_key_set: bool = False
+    deepseek_api_key_from_env: bool = Field(
+        default=False, description="Whether DEEPSEEK_API_KEY is set in the server environment"
+    )
+    deepseek_account_signed_in: bool = False
+    deepseek_account_label: str = Field(
+        default="", description="Name, email or phone of the signed-in DeepSeek account"
+    )
+    gemini_model: str = "gemini-3.8-flash"
+    gemini_api_key_set: bool = False
+    gemini_api_key_from_env: bool = Field(
+        default=False,
+        description="Whether GEMINI_API_KEY (or GOOGLE_API_KEY) is set in the server environment",
+    )
+    ready: bool = Field(
+        default=False, description="Whether the selected provider has a credential to call with"
+    )
+
+
+class AssistantSettingsUpdate(BaseModel):
+    provider: AssistantProvider | None = None
+    model: str | None = Field(default=None, min_length=1, max_length=100)
+    effort: AssistantEffort | None = None
+    require_approval: bool | None = None
+    max_tool_rounds: int | None = Field(default=None, ge=1, le=100)
+    custom_instructions: str | None = Field(default=None, max_length=8000)
+    api_key: str | None = Field(
+        default=None, description="New Claude API key; empty string clears the stored key"
+    )
+    deepseek_model: str | None = Field(default=None, min_length=1, max_length=100)
+    deepseek_auth: AssistantDeepSeekAuth | None = None
+    deepseek_api_key: str | None = Field(
+        default=None, description="New DeepSeek API key; empty string clears the stored key"
+    )
+    gemini_model: str | None = Field(default=None, min_length=1, max_length=100)
+    gemini_api_key: str | None = Field(
+        default=None, description="New Gemini API key; empty string clears the stored key"
+    )
+
+
+class AssistantDeepSeekLoginStart(BaseModel):
+    locale: str | None = Field(default=None, max_length=20, description="Browser language")
+
+
+class AssistantDeepSeekLoginComplete(BaseModel):
+    callback_url: str = Field(
+        min_length=1,
+        max_length=4000,
+        description=(
+            "The address the browser ended on after approving (http://127.0.0.1:…/oauth/"
+            "callback?code=…&state=…), pasted when this server could not receive it itself"
+        ),
+    )
+
+
+class AssistantDeepSeekLoginStatus(BaseModel):
+    status: Literal["idle", "pending", "signed_in", "failed", "expired"]
+    authorize_url: str | None = None
+    redirect_uri: str | None = None
+    expires_at: int | None = None
+    error: str | None = None
+    account_label: str = ""
+
+
+class AssistantConversationSummary(BaseModel):
+    id: str
+    title: str
+    origin: Literal["chat", "task"] = "chat"
+    task_id: str | None = None
+    created_at: int
+    updated_at: int
+
+
+class AssistantMessageRecord(BaseModel):
+    id: int
+    role: Literal["user", "assistant"]
+    content: list[dict] = Field(description="Provider-format content blocks, stored verbatim")
+    created_at: int
+    provider: str | None = Field(
+        default=None, description="Provider that wrote an assistant turn (null for user turns)"
+    )
+
+
+class AssistantPendingToolCall(BaseModel):
+    id: str
+    name: str
+    input: dict
+    summary: str
+    needs_approval: bool
+
+
+class AssistantConversation(AssistantConversationSummary):
+    messages: list[AssistantMessageRecord] = Field(default_factory=list)
+    pending_tool_calls: list[AssistantPendingToolCall] = Field(default_factory=list)
+    busy: bool = False
+
+
+class AssistantCreateConversationRequest(BaseModel):
+    title: str | None = Field(default=None, max_length=200)
+
+
+class AssistantSendRequest(BaseModel):
+    text: str = Field(min_length=1, max_length=20000)
+    timezone: str | None = Field(
+        default=None, description="The operator's IANA time zone (e.g. America/Toronto)"
+    )
+
+
+class AssistantApprovalRequest(BaseModel):
+    approve: bool
+    timezone: str | None = None
+
+
+class AssistantTask(BaseModel):
+    id: str
+    name: str
+    kind: Literal["message", "prompt"]
+    cron: str | None = None
+    run_at: int | None = None
+    timezone: str = "UTC"
+    target_type: Literal["channel", "contact"] | None = None
+    target_key: str | None = None
+    target_name: str | None = None
+    text: str | None = None
+    prompt: str | None = None
+    enabled: bool = True
+    next_run_at: int | None = None
+    last_run_at: int | None = None
+    last_result: str | None = None
+    last_conversation_id: str | None = None
+    created_at: int = 0
+
+
+class AssistantTaskCreateRequest(BaseModel):
+    name: str = Field(min_length=1, max_length=200)
+    kind: Literal["message", "prompt"]
+    cron: str | None = None
+    run_at: int | None = Field(default=None, description="Unix time of a one-shot run")
+    timezone: str = "UTC"
+    target_type: Literal["channel", "contact"] | None = None
+    target_key: str | None = None
+    text: str | None = Field(default=None, max_length=1000)
+    prompt: str | None = Field(default=None, max_length=8000)
+    enabled: bool = True
+
+
+class AssistantTaskUpdateRequest(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=200)
+    cron: str | None = None
+    run_at: int | None = None
+    timezone: str | None = None
+    target_type: Literal["channel", "contact"] | None = None
+    target_key: str | None = None
+    text: str | None = Field(default=None, max_length=1000)
+    prompt: str | None = Field(default=None, max_length=8000)
+    enabled: bool | None = None

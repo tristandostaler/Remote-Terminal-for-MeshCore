@@ -48,6 +48,8 @@ function resolveConversationFromHash(
       return { type: 'liveCompare', id: 'liveCompare', name: 'Live Compare' };
     case 'ownerOutreach':
       return { type: 'ownerOutreach', id: 'ownerOutreach', name: 'Owner Outreach' };
+    case 'assistant':
+      return { type: 'assistant', id: 'assistant', name: 'Assistant' };
     case 'nodeStats': {
       // Resolve through contacts for a readable title when we can, but never
       // gate on it: the page fetches by key and the backend accepts a prefix,
@@ -197,6 +199,11 @@ export function useConversationRouter({
       hasSetDefaultConversation.current = true;
       return;
     }
+    if (hashConv?.type === 'assistant') {
+      setActiveConversationState({ type: 'assistant', id: 'assistant', name: 'Assistant' });
+      hasSetDefaultConversation.current = true;
+      return;
+    }
     if (hashConv?.type === 'bots') {
       setActiveConversationState({
         type: 'bots',
@@ -231,7 +238,8 @@ export function useConversationRouter({
           lastViewed.type === 'trace' ||
           lastViewed.type === 'statistics' ||
           lastViewed.type === 'liveCompare' ||
-          lastViewed.type === 'ownerOutreach')
+          lastViewed.type === 'ownerOutreach' ||
+          lastViewed.type === 'assistant')
       ) {
         setActiveConversationState(lastViewed);
         hasSetDefaultConversation.current = true;

@@ -29,6 +29,7 @@ A web interface for MeshCore mesh radio networks. The backend connects to a Mesh
 - `frontend/AGENTS.md` - Frontend (React, state management, WebSocket, components)
 
 Ancillary AGENTS.md files which should generally not be reviewed unless specific work is being performed on those features include:
+- `app/assistant/AGENTS_assistant.md` - AI assistant (Claude, DeepSeek or Google Gemini chat with tool use and operator approval, DeepSeek account sign-in, scheduled tasks; append-only history invariant)
 - `app/bots/AGENTS_bots.md` - Bots workspace (DB-stored Python bots, triggers, scheduler, feeds, engine)
 - `app/fanout/AGENTS_fanout.md` - Fanout bus architecture (MQTT, bots, webhooks, Apprise, SQS)
 - `app/imaging/aeic/AGENTS_aeic.md` - AEIC neural image codec (the AI-reconstruction photo option; read before touching it, it fails silently)
@@ -90,6 +91,7 @@ Ancillary AGENTS.md files which should generally not be reviewed unless specific
 - Network visualizer — force-directed graph of mesh topology
 - Live feed comparison — compares against a public MeshCore Beacon (live.meshcore.ca) or CoreScope instance: its own decryption where it holds the key, otherwise its channel packets decrypted with this node's own keys (any channel, private ones included) and shows what this node heard vs missed; see `app/AGENTS.md` § "Live feed comparison"
 - Fanout integrations (MQTT, bots, webhooks, Apprise, SQS) — see `app/fanout/AGENTS_fanout.md`
+- AI assistant (Claude, DeepSeek or Google Gemini) — chat that reads and operates the server through tools, with approval for anything that changes state, plus scheduled sends/prompts; see `app/assistant/AGENTS_assistant.md`
 - Read state tracking / mark-all-read — convenience feature for unread badges; no need for transactional atomicity or race-condition hardening
 
 ## Error Handling Philosophy
@@ -224,6 +226,7 @@ This message-layer echo/path handling is independent of raw-packet storage dedup
 │   ├── decoder.py          # Packet decryption
 │   ├── websocket.py        # Real-time broadcasts
 │   ├── push/               # Web Push notification subsystem (VAPID keys, dispatch, send)
+│   ├── assistant/          # AI assistant: Claude/DeepSeek/Gemini providers, DeepSeek account sign-in, tool loop, tools, scheduled tasks (see assistant/AGENTS_assistant.md)
 │   └── fanout/             # Fanout bus: MQTT, bots, webhooks, Apprise, SQS (see fanout/AGENTS_fanout.md)
 │   └── imaging/aeic/       # AEIC neural image codec (see imaging/aeic/AGENTS_aeic.md)
 │   └── virtual_node/       # Virtual companion node: TCP proxy for other MeshCore apps (see virtual_node/AGENTS_virtual_node.md)
@@ -445,6 +448,20 @@ All endpoints are prefixed with `/api` (e.g., `/api/health`).
 | POST | `/api/push/subscriptions/{id}/test` | Send a test push notification |
 | GET | `/api/push/conversations` | Global list of push-enabled conversation state keys |
 | POST | `/api/push/conversations/toggle` | Add or remove a conversation from the global push list |
+| GET | `/api/assistant/settings` | AI assistant settings (provider `claude`/`deepseek`/`gemini`, models, effort, approval, DeepSeek sign-in state; keys and tokens never returned) |
+| PATCH | `/api/assistant/settings` | Update assistant settings (`api_key` / `deepseek_api_key` / `gemini_api_key` set to `""` clear a stored key) |
+| POST/GET/DELETE | `/api/assistant/deepseek/login` | Start / poll / cancel a DeepSeek account sign-in (browser approval; spends the account's balance) |
+| POST | `/api/assistant/deepseek/login/complete` | Finish a DeepSeek sign-in from the `127.0.0.1` address the browser ended on |
+| POST | `/api/assistant/deepseek/logout` | Sign out of the DeepSeek account and forget its token |
+| GET | `/api/assistant/conversations` | Assistant conversations (chats and scheduled-task runs) |
+| POST | `/api/assistant/conversations` | Start a conversation |
+| GET | `/api/assistant/conversations/{id}` | Conversation with messages and tool calls awaiting approval |
+| DELETE | `/api/assistant/conversations/{id}` | Delete a conversation |
+| POST | `/api/assistant/conversations/{id}/messages` | Send a message; runs the tool loop until the assistant answers or needs approval |
+| POST | `/api/assistant/conversations/{id}/approval` | Approve or decline pending tool calls, then continue |
+| GET/POST | `/api/assistant/tasks` | List / create scheduled tasks (one-shot `run_at` or `cron`; `message` or `prompt`) |
+| PATCH/DELETE | `/api/assistant/tasks/{id}` | Edit / delete a scheduled task |
+| POST | `/api/assistant/tasks/{id}/run` | Run a scheduled task now |
 | WS | `/api/ws` | Real-time updates |
 
 ## Key Concepts
@@ -571,6 +588,9 @@ mc.subscribe(EventType.ACK, handler)
 | `MESHCORE_VIRTUAL_NODE_PORT` | `5000` | Port the virtual node listens on |
 | `MESHCORE_VIRTUAL_NODE_READ_ONLY` | `false` | Refuse every transmit, radio-config and contact/channel write from connected apps; they can still read |
 | `MESHCORE_VIRTUAL_NODE_REPLAY_LIMIT` | `1000` | Missed incoming messages replayed to a returning app (identified by APP_START name + peer address; cursor in `virtual_node_clients`). Newest win when more were missed; `0` disables replay |
+| `ANTHROPIC_API_KEY` | *(none)* | Claude API key for the AI assistant when none is stored in its settings (a stored key takes precedence) |
+| `GEMINI_API_KEY` (or `GOOGLE_API_KEY`) | *(none)* | Google Gemini API key (free from Google AI Studio) for the AI assistant when none is stored in its settings |
+| `DEEPSEEK_API_KEY` | *(none)* | DeepSeek API key for the AI assistant when DeepSeek is set to API-key sign-in and none is stored (a stored key takes precedence) |
 
 **Note:** Runtime app settings are stored in the database (`app_settings` table), not environment variables. These include `max_radio_contacts`, `auto_decrypt_dm_on_advert`, `advert_interval`, `last_advert_time`, `last_message_times`, `flood_scope`, `known_regions`, `blocked_keys`, `blocked_names`, `discovery_blocked_types`, `tracked_telemetry_repeaters`, `tracked_telemetry_contacts`, `clock_sync_repeaters`, `clock_autofix_repeaters`, `auto_resend_channel`, `telemetry_interval_hours`, `owner_info_refresh_days` (default 7: days between background owner-info refreshes of repeaters and rooms, 0 = off), and `virtual_node_allow_admin_commands` (default off: whether apps on the virtual companion node may change radio settings). `max_radio_contacts` is the configured radio contact capacity baseline used by background maintenance: favorites reload first, non-favorite fill targets about 80% of that value, and full offload/reload triggers around 95% occupancy. They are configured via `GET/PATCH /api/settings`. MQTT, bot, webhook, Apprise, and SQS configs are stored in the `fanout_configs` table, managed via `/api/fanout`. If the radio's channel slots appear unstable or another client is mutating them underneath this app, operators can force the old always-reconfigure send path with `MESHCORE_FORCE_CHANNEL_SLOT_RECONFIGURE=true`.
 

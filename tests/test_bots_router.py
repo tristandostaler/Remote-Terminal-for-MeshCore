@@ -160,7 +160,18 @@ class TestSchedulesAndFeeds:
             assert bad.status_code == 400
             assert (await client.delete(f"/api/bots/schedules/{created['id']}")).status_code == 200
 
-    async def test_feed_crud_and_ssrf(self, test_db, client):
+    async def test_feed_crud_and_ssrf(self, test_db, client, monkeypatch):
+        # Resolve without the network: example.com -> a public address, the rest as real.
+        import socket
+
+        real_getaddrinfo = socket.getaddrinfo
+
+        def fake_getaddrinfo(host, *args, **kwargs):
+            if host == "example.com":
+                return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("93.184.215.14", 0))]
+            return real_getaddrinfo(host, *args, **kwargs)
+
+        monkeypatch.setattr("app.bots.feeds.socket.getaddrinfo", fake_getaddrinfo)
         async with client:
             bad = await client.post(
                 "/api/bots/feeds",

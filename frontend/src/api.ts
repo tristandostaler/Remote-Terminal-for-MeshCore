@@ -1,5 +1,12 @@
 import type {
   AppSettings,
+  AssistantConversation,
+  AssistantConversationSummary,
+  AssistantDeepSeekLoginStatus,
+  AssistantSettings,
+  AssistantSettingsUpdate,
+  AssistantTask,
+  AssistantTaskCreate,
   AppSettingsUpdate,
   BulkCreateHashtagChannelsResult,
   Channel,
@@ -1085,4 +1092,61 @@ export const api = {
       method: 'POST',
       body: JSON.stringify(body),
     }),
+
+  // AI assistant
+  getAssistantSettings: () => fetchJson<AssistantSettings>('/assistant/settings'),
+  updateAssistantSettings: (update: AssistantSettingsUpdate) =>
+    fetchJson<AssistantSettings>('/assistant/settings', {
+      method: 'PATCH',
+      body: JSON.stringify(update),
+    }),
+  startDeepSeekLogin: (locale: string) =>
+    fetchJson<AssistantDeepSeekLoginStatus>('/assistant/deepseek/login', {
+      method: 'POST',
+      body: JSON.stringify({ locale }),
+    }),
+  getDeepSeekLogin: () => fetchJson<AssistantDeepSeekLoginStatus>('/assistant/deepseek/login'),
+  completeDeepSeekLogin: (callbackUrl: string) =>
+    fetchJson<AssistantDeepSeekLoginStatus>('/assistant/deepseek/login/complete', {
+      method: 'POST',
+      body: JSON.stringify({ callback_url: callbackUrl }),
+    }),
+  cancelDeepSeekLogin: () =>
+    fetchJson<AssistantDeepSeekLoginStatus>('/assistant/deepseek/login', { method: 'DELETE' }),
+  deepSeekLogout: () =>
+    fetchJson<AssistantSettings>('/assistant/deepseek/logout', { method: 'POST' }),
+  getAssistantConversations: () =>
+    fetchJson<AssistantConversationSummary[]>('/assistant/conversations'),
+  createAssistantConversation: () =>
+    fetchJson<AssistantConversation>('/assistant/conversations', {
+      method: 'POST',
+      body: JSON.stringify({}),
+    }),
+  getAssistantConversation: (id: string, signal?: AbortSignal) =>
+    fetchJson<AssistantConversation>(`/assistant/conversations/${id}`, { signal }),
+  deleteAssistantConversation: (id: string) =>
+    fetchJson<{ status: string }>(`/assistant/conversations/${id}`, { method: 'DELETE' }),
+  /** Runs the whole tool loop; resolves when the assistant answers or needs approval. */
+  sendAssistantMessage: (id: string, text: string, timezone: string) =>
+    fetchJson<AssistantConversation>(`/assistant/conversations/${id}/messages`, {
+      method: 'POST',
+      body: JSON.stringify({ text, timezone }),
+    }),
+  resolveAssistantApproval: (id: string, approve: boolean, timezone: string) =>
+    fetchJson<AssistantConversation>(`/assistant/conversations/${id}/approval`, {
+      method: 'POST',
+      body: JSON.stringify({ approve, timezone }),
+    }),
+  getAssistantTasks: () => fetchJson<AssistantTask[]>('/assistant/tasks'),
+  createAssistantTask: (body: AssistantTaskCreate) =>
+    fetchJson<AssistantTask>('/assistant/tasks', { method: 'POST', body: JSON.stringify(body) }),
+  updateAssistantTask: (id: string, body: Partial<AssistantTaskCreate>) =>
+    fetchJson<AssistantTask>(`/assistant/tasks/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(body),
+    }),
+  deleteAssistantTask: (id: string) =>
+    fetchJson<{ status: string }>(`/assistant/tasks/${id}`, { method: 'DELETE' }),
+  runAssistantTask: (id: string) =>
+    fetchJson<AssistantTask>(`/assistant/tasks/${id}/run`, { method: 'POST' }),
 };

@@ -11,6 +11,7 @@ import {
   Radio,
   Route,
   Search,
+  Sparkles,
   Star,
   User,
   Waypoints,
@@ -72,7 +73,8 @@ interface ToolItem extends Searchable {
     | 'bots'
     | 'statistics'
     | 'liveCompare'
-    | 'ownerOutreach';
+    | 'ownerOutreach'
+    | 'assistant';
 }
 
 interface SettingItem extends Searchable {
@@ -120,6 +122,13 @@ const TOOL_ITEMS: ToolItem[] = [
     icon: UserSearch,
     type: 'ownerOutreach',
     searchText: 'owner outreach clock drift contact repeater owners',
+  },
+  {
+    id: 'assistant',
+    name: 'Assistant',
+    icon: Sparkles,
+    type: 'assistant',
+    searchText: 'assistant ai claude chat summarize schedule',
   },
 ];
 
