@@ -581,17 +581,143 @@ async def _bot_guide(_: ToolContext, __: dict[str, Any]) -> str:
     return BOT_GUIDE
 
 
+def _bot_triggers(b: dict[str, Any]) -> str:
+    """What starts a bot, from its declared handlers: the passive/interactive split."""
+    parts = []
+    keywords = b.get("declared_keywords") or []
+    if keywords:
+        parts.append("commands " + ", ".join(f"!{k}" for k in keywords[:12]))
+        if len(keywords) > 12:
+            parts[-1] += f" (+{len(keywords) - 12})"
+    if b.get("listens_to_all_messages"):
+        parts.append("every in-scope message (passive)")
+    crons = b.get("declared_crons") or []
+    if crons:
+        parts.append("cron " + ", ".join(f"'{c}'" for c in crons[:4]))
+    for label, key in (("event", "declared_events"), ("webhook", "declared_webhooks")):
+        values = b.get(key) or []
+        if values:
+            parts.append(f"{label} " + ", ".join(values[:4]))
+    return "; ".join(parts) or "no triggers declared"
+
+
+async def _resolve_bot(ref: str) -> dict[str, Any]:
+    ref = (ref or "").strip()
+    if not ref:
+        raise ToolError("Give a bot id or name")
+    status, payload = await internal_api("GET", "/api/bots")
+    if status >= 400:
+        raise _api_error(status, payload)
+    bots = payload if isinstance(payload, list) else []
+    lowered = ref.lower()
+    for match in (
+        [b for b in bots if b.get("id") == ref],
+        [b for b in bots if (b.get("name") or "").lower() == lowered],
+        [b for b in bots if lowered in (b.get("name") or "").lower()],
+    ):
+        if len(match) == 1:
+            return match[0]
+        if len(match) > 1:
+            names = ", ".join(f"{b.get('name')} ({b.get('id')})" for b in match[:10])
+            raise ToolError(f"{ref!r} matches several bots: {names}. Use the id.")
+    raise ToolError(f"No bot {ref!r}; list_bots shows them")
+
+
 async def _list_bots(_: ToolContext, __: dict[str, Any]) -> str:
     status, payload = await internal_api("GET", "/api/bots")
     if status >= 400:
         raise _api_error(status, payload)
-    lines = []
-    for b in payload if isinstance(payload, list) else []:
+    bots = payload if isinstance(payload, list) else []
+    lines = [f"{len(bots)} bot(s). runs_24h counts every run, passive ones included."]
+    for b in bots:
+        problem = b.get("load_error") or b.get("last_error")
         lines.append(
             f"id {b.get('id')} | {b.get('name')} | {'enabled' if b.get('enabled') else 'disabled'}"
-            f" | {b.get('category')} | {_short(b.get('description') or '', 120)}"
+            f" | {b.get('category')} | runs_24h {b.get('runs_24h', 0)}"
+            f" | triggers: {_bot_triggers(b)}"
+            + (f" | error: {_short(problem, 120)}" if problem else "")
+            + (f" | {_short(b['description'], 120)}" if b.get("description") else "")
         )
-    return "\n".join(lines) or "No bots."
+    return "\n".join(lines)
+
+
+async def _get_bot(ctx: ToolContext, args: dict[str, Any]) -> str:
+    from app.repository.bots import BotRunRepository
+
+    bot = await _resolve_bot(str(args.get("bot", "")))
+    detail = {
+        k: v
+        for k, v in bot.items()
+        if k not in ("code", "settings_schema") and v not in (None, "", [], {})
+    }
+    detail["triggers"] = _bot_triggers(bot)
+    if args.get("include_code"):
+        detail["code"] = bot.get("code")
+    runs = await BotRunRepository.recent(bot_id=bot["id"], limit=10)
+    detail["recent_runs"] = [
+        f"{ctx.fmt(r.started_at)} {r.trigger} by {r.sender_name or r.sender_key or '-'}"
+        f" in {'DM' if r.is_dm else (r.channel_name or r.channel_key or '-')}: {r.result}"
+        f", {r.replies} repl{'y' if r.replies == 1 else 'ies'}"
+        + (f", {_short(r.error, 100)}" if r.error else "")
+        + (" (test)" if r.test_run else "")
+        for r in runs
+    ]
+    return _truncate(json.dumps(detail, ensure_ascii=False, default=str))
+
+
+_BOT_STATS_WINDOWS = {"1h": 3600, "24h": 86400, "7d": 7 * 86400, "30d": 30 * 86400}
+
+
+async def _get_bot_stats(ctx: ToolContext, args: dict[str, Any]) -> str:
+    from app.repository.bots import BotRunRepository
+
+    window = str(args.get("window") or "24h")
+    seconds = _BOT_STATS_WINDOWS.get(window)
+    if seconds is None:
+        raise ToolError(f"window must be one of {', '.join(_BOT_STATS_WINDOWS)}")
+    per_bot = await BotRunRepository.per_bot(seconds)
+    totals = await BotRunRepository.stats(seconds)
+    status, payload = await internal_api("GET", "/api/bots")
+    installed = payload if status < 400 and isinstance(payload, list) else []
+
+    since = per_bot["since"]
+    lines = [
+        f"Bot activity over the last {window} (since {ctx.fmt(since)}, {ctx.timezone}); "
+        "test runs excluded.",
+        f"Totals: {totals['runs']} runs, {totals['replies']} replies, {totals['errors']} errors, "
+        f"{totals['unique_users']} distinct senders.",
+    ]
+    oldest = per_bot["oldest_run_at"]
+    if oldest and oldest > since:
+        lines.append(
+            f"Note: only the newest runs are kept and they start at {ctx.fmt(oldest)}, so this "
+            "window is partial."
+        )
+    lines.append(
+        "Columns: commands = someone invoked the bot (keyword or DM), with distinct users; "
+        "passive = ran on a message nobody addressed to it; scheduled = cron; other = event or "
+        "webhook. Judge usage by commands and replies, not by runs."
+    )
+    seen = set()
+    for b in per_bot["bots"]:
+        seen.add(b["bot_id"])
+        top = ", ".join(f"{t['trigger']}×{t['count']}" for t in b["triggers"][:4])
+        lines.append(
+            f"{b['name']} (id {b['bot_id']}) | commands {b['commands']} by {b['command_users']} "
+            f"user(s) | passive {b['passive']} | scheduled {b['scheduled']} | other {b['other']}"
+            f" | replies {b['replies']} | errors {b['errors']} | last run {ctx.fmt(b['last_run_at'])}"
+            + (f" | avg {b['avg_duration_ms']} ms" if b["avg_duration_ms"] is not None else "")
+            + (f" | top triggers: {top}" if top else "")
+        )
+    idle = [b for b in installed if b.get("enabled") and b.get("id") not in seen]
+    if idle:
+        lines.append(
+            "Enabled with no runs in the window: "
+            + ", ".join(f"{b.get('name')} (id {b.get('id')})" for b in idle)
+        )
+    if not per_bot["bots"]:
+        lines.append("No bot runs in this window.")
+    return _truncate("\n".join(lines))
 
 
 async def _create_bot(_: ToolContext, args: dict[str, Any]) -> str:
@@ -621,20 +747,28 @@ def _api_blocked(path: str) -> bool:
 async def _list_api_endpoints(_: ToolContext, args: dict[str, Any]) -> str:
     from app.main import app
 
-    needle = (args.get("filter") or "").lower()
-    lines = []
+    needle = (args.get("filter") or "").strip().lower()
+    groups: dict[str, list[str]] = {}
     for path, operations in sorted(app.openapi().get("paths", {}).items()):
         if _api_blocked(path):
             continue
         for method, op in operations.items():
+            area = (op.get("tags") or ["other"])[0]
             line = f"{method.upper()} {path} — {op.get('summary') or ''}"
             description = (op.get("description") or "").strip().split("\n")[0]
             if description:
                 line += f": {_short(description, 160)}"
-            if needle and needle not in line.lower():
+            if needle and needle not in line.lower() and needle not in area.lower():
                 continue
-            lines.append(line)
-    return _truncate("\n".join(lines)) or "No endpoints match."
+            groups.setdefault(area, []).append(line)
+    if not groups:
+        return f"No endpoints match {needle!r}. Call without a filter to see every area."
+    count = sum(len(lines) for lines in groups.values())
+    out = [f"{count} endpoint(s)" + (f" matching {needle!r}" if needle else "") + ", by area:"]
+    for area in sorted(groups):
+        out.append(f"\n## {area}")
+        out.extend(groups[area])
+    return _truncate("\n".join(out))
 
 
 async def _describe_api_endpoint(_: ToolContext, args: dict[str, Any]) -> str:
@@ -881,9 +1015,43 @@ TOOLS: list[Tool] = [
     ),
     Tool(
         name="list_bots",
-        description="Bots installed on this server (built-in and custom) with id and enabled state.",
+        description=(
+            "Bots installed on this server (built-in and custom): id, enabled state, runs in the "
+            "last 24 hours, and what triggers each one (commands, every message, cron, events, "
+            "webhooks)."
+        ),
         input_schema=_schema({}),
         handler=_list_bots,
+    ),
+    Tool(
+        name="get_bot",
+        description=(
+            "One bot in full: settings (secrets redacted), scope, cooldowns, triggers, errors "
+            "and its 10 latest runs. `bot` is an id or name. Set include_code for the source."
+        ),
+        input_schema=_schema(
+            {"bot": {"type": "string"}, "include_code": {"type": "boolean"}}, ["bot"]
+        ),
+        handler=_get_bot,
+    ),
+    Tool(
+        name="get_bot_stats",
+        description=(
+            "How much each bot was used over a window: runs split into commands (someone "
+            "invoked it), passive (it ran on every message), scheduled and other, with "
+            "replies, errors, distinct users and top triggers, plus totals. Use it for any "
+            "question about bot usage or reliability."
+        ),
+        input_schema=_schema(
+            {
+                "window": {
+                    "type": "string",
+                    "enum": list(_BOT_STATS_WINDOWS),
+                    "description": "Default 24h",
+                }
+            }
+        ),
+        handler=_get_bot_stats,
     ),
     Tool(
         name="create_bot",
@@ -909,11 +1077,19 @@ TOOLS: list[Tool] = [
     Tool(
         name="list_api_endpoints",
         description=(
-            "List this server's REST endpoints (method, path, summary) to find one for a job no "
-            "other tool covers: radio config, repeaters, rooms, telemetry, traces, contacts, "
-            "channels, settings, fanout integrations, packets, push, and more."
+            "List this server's REST endpoints (method, path, summary), grouped by area, to find "
+            "one for a job no other tool covers: radio config, repeaters, rooms, telemetry, "
+            "traces, contacts, channels, settings, bots, fanout integrations, packets, push, "
+            "live feed, and more. Many areas have their own stats or history endpoints."
         ),
-        input_schema=_schema({"filter": {"type": "string", "description": "Substring to match"}}),
+        input_schema=_schema(
+            {
+                "filter": {
+                    "type": "string",
+                    "description": "Area name or substring of the path or summary, e.g. 'bots'",
+                }
+            }
+        ),
         handler=_list_api_endpoints,
     ),
     Tool(

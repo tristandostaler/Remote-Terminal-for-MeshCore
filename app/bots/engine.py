@@ -1353,6 +1353,9 @@ class BotEngine:
             record.declared_events = [t.event for t in loaded.code.collector.events]
             record.declared_webhooks = [t.slug for t in loaded.code.collector.webhooks]
             record.is_legacy = loaded.code.is_legacy
+            record.listens_to_all_messages = bool(
+                loaded.code.collector.messages or loaded.code.is_legacy
+            )
         record.load_error = loaded.load_error
         from app.bots.library import UNDELETABLE_BUILTINS
 

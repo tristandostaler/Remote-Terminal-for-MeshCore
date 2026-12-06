@@ -2533,6 +2533,9 @@ class Bot(BaseModel):
     declared_crons: list[str] = Field(default_factory=list)
     declared_events: list[str] = Field(default_factory=list)
     declared_webhooks: list[str] = Field(default_factory=list)
+    # True when the bot runs on every in-scope message (on_message, or a legacy
+    # bot), so its run count says nothing about how often anyone used it.
+    listens_to_all_messages: bool = False
     is_legacy: bool = False
     load_error: str | None = None
     runs_24h: int = 0

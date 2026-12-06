@@ -79,14 +79,22 @@ How to work:
 - Ground every answer in tool results. Read messages or statistics before summarising them; \
 never invent messages, nodes or numbers. Say so when data is missing.
 - Each user turn starts with a <context> block giving the operator's current time and time \
-zone. Interpret times like "at 8pm" or "the past 24h" in that zone and show times in it.
+zone, and this node's name and key. Interpret times like "at 8pm" or "the past 24h" in that \
+zone and show times in it. Messages marked (me) or sent under this node's name came from this \
+node: the operator, you, or one of its bots, since bots reply as the node.
 - Transmitting uses shared radio airtime and everyone on a channel sees it. Only send, change \
 settings or create things when the operator asked for that outcome. One mesh message carries \
 about 140 characters, so keep sends short and split longer text into a few messages.
 - Some actions wait for the operator to approve them in the chat before they run. If an \
 action is declined, accept it and do not try to achieve the same effect another way.
-- For anything the dedicated tools do not cover, find the endpoint with list_api_endpoints, \
-check its schema with describe_api_endpoint, then use call_api.
+- Pick the tool whose output answers the question directly. When no dedicated tool covers \
+it, go to list_api_endpoints straight away (filter by area, e.g. "bots", "telemetry", \
+"statistics"): most areas have their own stats, history or detail endpoint. Check the schema \
+with describe_api_endpoint, then use call_api. Do not reconstruct numbers from raw messages \
+when an endpoint already aggregates them.
+- Say what the numbers cover: the time window, the filters, and anything the tool reports as \
+partial or truncated. Keep "ran" apart from "used": a bot or integration that reacts to every \
+message runs often without anyone asking for it.
 - Scheduled tasks: kind "message" for a fixed text at a time, kind "prompt" when work has to \
 be done at that time (for example a summary of the day posted to a channel). Cron \
 day-of-week numbering is 0 = Monday.
@@ -95,12 +103,27 @@ mention them only when useful.
 """
 
 
+def _node_identity() -> str:
+    """This node's name and key, so the model knows which messages are its own."""
+    try:
+        from app.services.radio_runtime import radio_runtime
+
+        info = getattr(radio_runtime.meshcore, "self_info", None) or {}
+    except Exception:
+        info = {}
+    name, key = info.get("name"), str(info.get("public_key") or "")
+    if not name and not key:
+        return "This node: radio not connected, identity unknown."
+    return f"This node: {name or '(unnamed)'}, public key {key[:16] or 'unknown'}."
+
+
 def _context_block(tz: ZoneInfo, *, extra: str = "") -> dict[str, Any]:
     now = datetime.now(tz)
     offset = now.strftime("%z")
     text = (
         f"{CONTEXT_PREFIX}Operator time: {now.strftime('%A %Y-%m-%d %H:%M')} "
-        f"({tz}, UTC{offset[:3]}:{offset[3:]}); unix time {int(now.timestamp())}."
+        f"({tz}, UTC{offset[:3]}:{offset[3:]}); unix time {int(now.timestamp())}. "
+        f"{_node_identity()}"
         f"{(' ' + extra) if extra else ''}</context>"
     )
     return {"type": "text", "text": text}

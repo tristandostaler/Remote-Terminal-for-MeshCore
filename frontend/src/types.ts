@@ -1752,6 +1752,7 @@ export interface Bot {
   declared_crons: string[];
   declared_events: string[];
   declared_webhooks: string[];
+  listens_to_all_messages?: boolean;
   is_legacy: boolean;
   load_error: string | null;
   runs_24h: number;
