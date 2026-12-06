@@ -81,6 +81,17 @@ function relativeTime(ts: number): string {
 
 const POLL_MS = 1500;
 
+/** JSON text pretty-printed for reading; anything else unchanged. */
+function prettyJson(text: string): string {
+  const trimmed = text.trim();
+  if (!/^[[{]/.test(trimmed)) return text;
+  try {
+    return JSON.stringify(JSON.parse(trimmed), null, 2);
+  } catch {
+    return text;
+  }
+}
+
 /** Text shown for a tool result block (string or block list). */
 function resultText(content: unknown): string {
   if (typeof content === 'string') return content;
@@ -248,7 +259,7 @@ function ToolStep({ item }: { item: Extract<ChatItem, { kind: 'tool' }> }) {
                 item.isError && 'text-destructive'
               )}
             >
-              {item.result}
+              {prettyJson(item.result)}
             </pre>
           )}
         </div>
