@@ -2,7 +2,12 @@
 
 ## Important Rules
 
-**NEVER make git commits.** A human must make all commits. You may stage files and prepare commit messages, but do not run `git commit`.
+**Commits, branches and pushing:**
+
+- Commit your work when it is finished.
+- **Never push a new branch to GitHub** unless the user says otherwise. Local branches are fine.
+- **Push finished work to `main`** unless the user says otherwise: `git push origin HEAD:main`. No need to ask first.
+  If the push is rejected, merge `origin/main` and push again; never force-push `main`.
 
 If instructed to "run all tests" or "get ready for a commit" or other summative, work ending directives, run:
 
