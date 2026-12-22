@@ -1,3 +1,6 @@
+# homeassistant/Dockerfile repeats this build for the Home Assistant app: when
+# this file changes, change that one too.
+
 # Stage 1: Build frontend
 FROM node:24-slim AS frontend-builder
 

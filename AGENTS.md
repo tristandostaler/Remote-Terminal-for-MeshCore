@@ -17,13 +17,20 @@ If instructed to "run all tests" or "get ready for a commit" or other summative,
 
 This is the repo's end-to-end quality gate. It runs backend/frontend autofixers first, then type checking, tests, and the standard frontend build. All checks must pass green, and the script may leave formatting/lint edits behind.
 
-**Every pull request MUST bump the `version` in `config.yaml`. No exceptions.** This includes follow-up PRs opened after an earlier PR from the same branch was merged: a merged PR's bump is spent, and the next PR needs its own. Before opening a PR, check that `config.yaml` on the branch is strictly greater than `config.yaml` on `main`; if it is not, bump it in the PR. Pick the level by semantic versioning (`MAJOR.MINOR.PATCH`) and state the bump and its reasoning in the PR description so the user can override it:
+**Every change that reaches users MUST bump the `version` in `homeassistant/config.yaml`**, whether it is pushed to `main` or goes through a pull request (documentation-only and test-only pushes to `main` need no bump; every pull request does). Home Assistant only offers an update when that version changes, and builds the app from the GitHub tarball of tag `v<version>` (`homeassistant/Dockerfile`). With the bump:
+
+1. Add a `## <version>` section at the top of `homeassistant/CHANGELOG.md` (`tests/test_ha_app.py` fails without it). Write it for users: what changed and where to find it. Home Assistant shows it in the update dialog and it becomes the GitHub release notes. Keep adding the entry to `CHANGELOG.md` § Unreleased too.
+2. Push to `main`. `.github/workflows/tag-version.yml` creates the tag and the GitHub release; do not create them by hand.
+
+Several changes in one session can share one bump. A bump already on `main` is spent: the version must be strictly greater than the one on `main`. This version is separate from the `X.Y.Z` project version in `pyproject.toml`, which `scripts/build/publish.sh` manages. When the root `Dockerfile` changes, change `homeassistant/Dockerfile` too.
+
+Pick the level by semantic versioning (`MAJOR.MINOR.PATCH`) and state the bump and its reasoning in the PR description or your summary so the user can override it:
 
 - **Patch** — bug fixes and small/minor changes (e.g. `1.0.0` → `1.0.1`).
 - **Minor** — enhancements or non-trivial new functionality that isn't just a tiny tweak, with no breaking changes (e.g. `1.0.0` → `1.1.0`).
 - **Major** — breaking changes (e.g. `1.0.0` → `2.0.0`).
 
-When unsure between two levels, ask before opening the PR; never open one without a bump.
+When unsure between two levels, ask first.
 
 ## Overview
 
@@ -246,6 +253,8 @@ This message-layer echo/path handling is independent of raw-packet storage dedup
 │   │       ├── MapView.tsx       # Leaflet map showing node locations
 │   │       └── ...
 │   └── vite.config.ts
+├── homeassistant/          # Home Assistant app: config.yaml (version, options), Dockerfile, DOCS.md, CHANGELOG.md, option labels
+├── repository.yaml         # Lets Home Assistant add this GitHub repository as an app store
 ├── pkg/aur/                # AUR package files (PKGBUILD, systemd service, env, install hooks)
 ├── scripts/                # Quality / release helpers (listing below is representative, not exhaustive)
 │   ├── build/
@@ -330,6 +339,7 @@ Key test files:
 - `tests/test_statistics.py` - Aggregated mesh/network statistics and noise-floor snapshots
 - `tests/test_version_info.py` - Version/build metadata resolution
 - `tests/test_websocket.py` - WS manager broadcast and cleanup behavior
+- `tests/test_ha_app.py` - Home Assistant app packaging: release notes, option labels, Dockerfile parity
 - `tests/test_frontend_static.py` - Frontend static route registration and fallback behavior
 
 For the fuller backend inventory, see `app/AGENTS.md`. For frontend-specific suites, see `frontend/AGENTS.md`.

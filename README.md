@@ -193,6 +193,16 @@ sudo systemctl enable --now remoteterm-meshcore
 
 Access the app at http://localhost:8000.
 
+## Install Path 4: Home Assistant
+
+RemoteTerm can run as a Home Assistant **app** (formerly called an add-on), for a radio connected over WiFi (TCP). It opens from the Home Assistant sidebar, and Home Assistant offers new versions as they are released.
+
+[![Open your Home Assistant instance and show the add app repository dialog with this repository pre-filled.](https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg)](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Ftristandostaler%2FRemote-Terminal-for-MeshCore)
+
+Click the button above, or go to **Settings → Apps → App store → ⋮ → Repositories** and add `https://github.com/tristandostaler/Remote-Terminal-for-MeshCore`. Then install **RemoteTerm for MeshCore Advanced**, set the radio's address on its **Configuration** tab, start it, and turn on **Show in sidebar**. Home Assistant builds the image on the device, which takes several minutes on a Raspberry Pi. A 64-bit system is required.
+
+Already running it from the local apps folder? See [Moving from a local install](homeassistant/DOCS.md#moving-from-a-local-install) to keep your data.
+
 ## Standard Environment Variables
 
 Only one transport may be active at a time. If multiple are set, the server will refuse to start.

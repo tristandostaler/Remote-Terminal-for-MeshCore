@@ -5,6 +5,8 @@ Notes for the tinyllm bot, overwritten in the tinyllm-docs folder on every resta
 
 # RemoteTerm Home Assistant integration
 
+To run RemoteTerm itself inside Home Assistant, see Install Path 4. This page is about getting mesh data into Home Assistant, wherever RemoteTerm runs.
+
 RemoteTerm can publish mesh network data to Home Assistant via MQTT Discovery. Devices and entities appear automatically in HA -- no custom component or HACS install needed.
 
 ## Prerequisites

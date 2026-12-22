@@ -1,15 +1,22 @@
+# Home Assistant app (formerly "add-on") definition. Home Assistant builds it from
+# the git tag v<version>, see Dockerfile and ../.github/workflows/tag-version.yml.
 name: "RemoteTerm for MeshCore Advanced"
 description: "RemoteTerm for MeshCore Advanced - MeshCore web client with bots, compression and images"
-version: "1.43.1"
+version: "1.44.0"
 slug: "remoteterm"
+url: "https://github.com/tristandostaler/Remote-Terminal-for-MeshCore"
 init: false
 arch:
   - aarch64
   - amd64
-  - armhf
-  - armv7
-  - i386
 startup: services
+# Open it from the Home Assistant sidebar; Home Assistant handles sign-in. Only
+# administrators see it: anyone who can open RemoteTerm can run Python bots.
+ingress: true
+ingress_port: 8000
+panel_icon: mdi:radio-tower
+panel_title: RemoteTerm
+panel_admin: true
 options:
   MESHCORE_TCP_HOST: 192.168.1.1
   MESHCORE_TCP_PORT: 5000
@@ -29,8 +36,7 @@ options:
   MESHCORE_LOG_LEVEL: INFO
   # Optional AI image codec. Installs ~120 MB of dependencies on first start
   # after being switched on, then needs a one-time ~958 MB model download from
-  # the app. aarch64/amd64 only -- onnxruntime has no armhf/armv7/i386 wheels --
-  # and decoding a photo wants ~2.4 GB of free RAM. Leave off on small hardware;
+  # the app. Decoding a photo wants ~2.4 GB of free RAM. Leave off on small hardware;
   # the add-on logs a warning and runs normally if it cannot be installed.
   MESHCORE_ENABLE_AEIC: false
   # Optional tiny on-device AI for the built-in `tinyllm` bot. Compiles
@@ -79,7 +85,7 @@ ports:
   8000/tcp: null
   5000/tcp: 5000
 ports_description:
-  8000/tcp: "Web UI"
+  8000/tcp: "Web UI without Home Assistant sign-in (not needed for the sidebar)"
   5000/tcp: "Virtual MeshCore companion node: other MeshCore apps connect here as if it were the radio (needs MESHCORE_VIRTUAL_NODE_ENABLED)"
 map:
 - type: addon_config

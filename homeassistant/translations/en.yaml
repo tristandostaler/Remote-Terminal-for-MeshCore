@@ -1,0 +1,56 @@
+configuration:
+  MESHCORE_TCP_HOST:
+    name: Radio address
+    description: IP address or host name of your WiFi (TCP) companion radio.
+  MESHCORE_TCP_PORT:
+    name: Radio port
+    description: TCP port of the radio, usually 5000.
+  MESHCORE_DATABASE_PATH:
+    name: Database path
+    description: Keep it under data/. Anything stored elsewhere is lost on every update.
+  MESHCORE_AEIC_MODEL_DIR:
+    name: AI image model folder (MESHCORE_AEIC_MODEL_DIR)
+    description: Leave empty to keep the model beside the database. A path set here must be under /app/data.
+  MESHCORE_LLM_MODEL_DIR:
+    name: tinyllm model folder (MESHCORE_LLM_MODEL_DIR)
+    description: Leave empty to keep the models beside the database. A path set here must be under /app/data.
+  MESHCORE_LLM_DOCS_DIR:
+    name: tinyllm notes folder (MESHCORE_LLM_DOCS_DIR)
+    description: Markdown notes the tinyllm bot searches. Leave empty to keep them beside the database.
+  UV_CACHE_DIR:
+    name: Python package cache (UV_CACHE_DIR)
+    description: Leave empty to keep it beside the database. A path set here must be under /app/data.
+  MESHCORE_LOG_LEVEL:
+    name: Log level
+    description: DEBUG shows every received packet and stored message; use it to trace a missing message.
+  MESHCORE_ENABLE_AEIC:
+    name: AI image codec (MESHCORE_ENABLE_AEIC)
+    description: >-
+      Installs about 120 MB on the next start, then needs a one-time 958 MB model download from inside RemoteTerm.
+      Decoding a photo needs about 2.4 GB of free memory.
+  MESHCORE_ENABLE_LLM:
+    name: On-device AI for the tinyllm bot (MESHCORE_ENABLE_LLM)
+    description: >-
+      Compiles in the background after the next start, up to an hour on a Raspberry Pi. Then enable the tinyllm bot
+      under Bots and pick a model.
+  MESHCORE_VIRTUAL_NODE_ENABLED:
+    name: Virtual companion node (MESHCORE_VIRTUAL_NODE_ENABLED)
+    description: Lets other MeshCore apps use this radio through RemoteTerm, on the port set under Network. It has no password.
+  MESHCORE_VIRTUAL_NODE_READ_ONLY:
+    name: Virtual node is read-only
+    description: Connected apps can read but not send or change anything.
+  MESHCORE_VIRTUAL_NODE_REPLAY_LIMIT:
+    name: Virtual node replay limit
+    description: Missed messages sent to an app when it reconnects. 0 turns this off.
+  MESHCORE_RESIDENT_CHANNELS_ENABLED:
+    name: Keep channels on the radio
+    description: The radio can then store channel messages itself when it stops forwarding raw packets.
+  MESHCORE_RX_SILENCE_TIMEOUT_SECONDS:
+    name: Radio silence check (seconds)
+    description: After this long without a packet, RemoteTerm checks the radio and reconnects or reboots it if it is stuck. 0 turns this off.
+  MESHCORE_TCP_KEEPALIVE_IDLE_SECONDS:
+    name: Radio connection keepalive (seconds)
+    description: How soon a dead WiFi link is noticed. 0 uses the system default.
+network:
+  8000/tcp: Web UI without Home Assistant sign-in (not needed for the sidebar)
+  5000/tcp: Virtual companion node for other MeshCore apps

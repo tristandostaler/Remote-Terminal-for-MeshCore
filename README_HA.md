@@ -1,5 +1,7 @@
 # Home Assistant Integration
 
+To run RemoteTerm itself inside Home Assistant, see [Install Path 4](README.md#install-path-4-home-assistant). This page is about getting mesh data into Home Assistant, wherever RemoteTerm runs.
+
 RemoteTerm can publish mesh network data to Home Assistant via MQTT Discovery. Devices and entities appear automatically in HA -- no custom component or HACS install needed.
 
 ## Prerequisites

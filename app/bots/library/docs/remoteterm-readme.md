@@ -5,7 +5,7 @@ Notes for the tinyllm bot, overwritten in the tinyllm-docs folder on every resta
 
 # RemoteTerm setup and features
 
-A fork of RemoteTerm for MeshCore by Jack Kingsman, adding MCMP text compression, AEIC image transfer, and further interoperability work with other MeshCore clients.
+A fork of RemoteTerm for MeshCore by Jack Kingsman, adding MCMP and MCOtxt text compression, AEIC image transfer, and further interoperability work with other MeshCore clients.
 
 Backend server + browser interface for MeshCore mesh radio networks, providing a rich, web-based power-user management and messaging system through a companion radio.
 
@@ -171,6 +171,16 @@ Configure your radio connection, then start the service:
     sudo systemctl enable --now remoteterm-meshcore
 
 Access the app at http://localhost:8000.
+
+## Install Path 4: Home Assistant
+
+RemoteTerm can run as a Home Assistant app (formerly called an add-on), for a radio connected over WiFi (TCP). It opens from the Home Assistant sidebar, and Home Assistant offers new versions as they are released.
+
+![Open your Home Assistant instance and show the add app repository dialog with this repository pre-filled.](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Ftristandostaler%2FRemote-Terminal-for-MeshCore)
+
+Click the button above, or go to Settings → Apps → App store → ⋮ → Repositories and add `https://github.com/tristandostaler/Remote-Terminal-for-MeshCore`. Then install RemoteTerm for MeshCore Advanced, set the radio's address on its Configuration tab, start it, and turn on Show in sidebar. Home Assistant builds the image on the device, which takes several minutes on a Raspberry Pi. A 64-bit system is required.
+
+Already running it from the local apps folder? See Moving from a local install to keep your data.
 
 ## Standard Environment Variables
 
@@ -424,6 +434,17 @@ server: no Ollama, no cloud API, no GPU. It ships disabled.
    matches enough of the question's words -- one shared word such as "power"
    in "what is the power of love?" is not enough -- so notes stay out of
    unrelated questions. The notes can be about anything, not just MeshCore.
+   The notes get better with use: `missed-questions.txt` in the same folder
+   lists the questions that found no notes, most asked first (an admin can
+   also DM `ask missed`), so you know what to write next, and `synonyms.txt`
+   (yours, never overwritten) groups words that mean the same thing, such as
+   `wardrive, wardriving`, so a question phrased differently from the notes
+   still finds them.
+   The notes are capped at about 700 characters per question by default (Most
+   reference notes per question): the model reads them before answering, and
+   on a Pi that reading is most of the wait, so a bigger cap means fuller but
+   slower answers. The Test tab's logs show the notes size, search time and
+   model time for each question.
    Ask the model whether the notes fit adds a quick yes/no from the model
    before using them, to filter matches that share words but not meaning; it
    costs a short extra model pass and suits Qwen2.5 1.5B / Llama 3.2 1B best.
@@ -439,8 +460,14 @@ server: no Ollama, no cloud API, no GPU. It ships disabled.
 
 3. Enable the bot. The first question downloads the model (once, into
    `MESHCORE_LLM_MODEL_DIR`, default `models/llm` beside the database) and loads it in the
-   background; `ask` alone reports progress. Bot runs are limited to 10 s, so
-   answers stop at the configured time limit and whatever was produced is sent.
+   background; `ask` alone reports progress. Each bot run is limited by the
+   bot's Time limit (Settings tab, Limits; 30 s for `tinyllm`, 10 s for
+   other bots, up to 120 s), and the answer is fitted inside it: reading the
+   question and notes first, then writing until Finish answering this many
+   seconds before the Time limit (3 s by default: with 2 and a 30 s limit the
+   answer has at most 28 s), counted from the moment the question arrived,
+   after which whatever was produced is sent. Only DMs remember earlier messages; in a
+   channel or room every question is answered on its own.
 
 Tiny models are chatty and often wrong. Treat the answers as entertainment.
 

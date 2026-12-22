@@ -1,18 +1,22 @@
-name: Tag version
+name: Tag and release version
 
-# Creates the tag v<version> for the `version` in config.yaml whenever main
-# changes and that tag does not exist yet, so a version bump merged to main is
-# tagged without anyone pushing tags by hand. Re-runs are harmless: an existing
-# tag is left where it is.
+# Creates the tag v<version> and its GitHub release when a bump of `version` in
+# homeassistant/config.yaml reaches main and they do not exist yet. Home
+# Assistant builds the app from the GitHub tarball of tag v<version>
+# (homeassistant/Dockerfile), so without the tag the update fails with a
+# download error. Re-runs are harmless: an existing tag or release is left as it
+# is, and a tag without a release gets one. The release notes are that version's
+# section of homeassistant/CHANGELOG.md.
 #
-# Tags created with the built-in GITHUB_TOKEN do not start other workflows
-# (GitHub blocks that chain). Nothing here listens for tag pushes today; if a
-# workflow ever should, run it from this one or switch to a personal token.
+# Tags and releases created with the built-in GITHUB_TOKEN do not start other
+# workflows (GitHub blocks that chain), so publish-aur.yml does not run for
+# these: the AUR package follows the X.Y.Z releases made by
+# scripts/build/publish.sh, which have their own version numbers and no v.
 
 on:
   push:
     branches: [main]
-    paths: [config.yaml, .github/workflows/tag-version.yml]
+    paths: [homeassistant/config.yaml, .github/workflows/tag-version.yml]
   workflow_dispatch:
 
 concurrency:
@@ -26,22 +30,29 @@ jobs:
   tag:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           fetch-depth: 0 # to find the commit that set the version
 
-      - name: Read version from config.yaml
+      - name: Read the version
         id: version
         run: |
-          version=$(sed -n 's/^version:[[:space:]]*"\{0,1\}\([^"]*\)"\{0,1\}[[:space:]]*$/\1/p' config.yaml | head -n1)
+          config=homeassistant/config.yaml
+          version=$(sed -n 's/^version:[[:space:]]*"\{0,1\}\([^"]*\)"\{0,1\}[[:space:]]*$/\1/p' "$config" | head -n1)
           if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            echo "::error file=config.yaml::Could not read a MAJOR.MINOR.PATCH version (got '$version')"
+            echo "::error file=$config::Could not read a MAJOR.MINOR.PATCH version (got '$version')"
             exit 1
           fi
           echo "tag=v$version" >> "$GITHUB_OUTPUT"
-          # Tag the commit that last changed config.yaml (the bump), not
-          # whatever happens to be newest on main.
-          echo "sha=$(git log -1 --format=%H -- config.yaml)" >> "$GITHUB_OUTPUT"
+          # Tag the commit that last changed the version line (the release
+          # commit), not whatever happens to be newest on main. The bump can be
+          # in a merge commit, which git log skips without -m --first-parent.
+          sha=$(git log -1 --first-parent -m --format=%H -G'^version:' -- "$config")
+          if ! git show "$sha:$config" | grep -qE "^version:[[:space:]]*\"?${version//./\\.}\"?[[:space:]]*$"; then
+            echo "::error::Commit $sha does not have version $version; not tagging it"
+            exit 1
+          fi
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
 
       - name: Create the tag if it is missing
         env:
@@ -56,3 +67,31 @@ jobs:
           gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$TAG" -f sha="$SHA" >/dev/null
           echo "Created $TAG at $SHA" >> "$GITHUB_STEP_SUMMARY"
           echo "Created $TAG at $SHA"
+
+      # Separate from the tag step, so a tag pushed by hand (or left by a failed
+      # run) still gets its release.
+      - name: Create the release if it is missing
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.version.outputs.tag }}
+          SHA: ${{ steps.version.outputs.sha }}
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Release $TAG already exists; nothing to do."
+            exit 0
+          fi
+          notes="$RUNNER_TEMP/notes.md"
+          awk -v heading="## ${TAG#v}" '
+            /^## / { found = ($0 == heading); next }
+            found
+          ' homeassistant/CHANGELOG.md > "$notes"
+          if ! grep -q '[^[:space:]]' "$notes"; then
+            echo "::warning file=homeassistant/CHANGELOG.md::No section for ${TAG#v}; the release has no description"
+          fi
+          previous=$(git describe --tags --abbrev=0 --match 'v[0-9]*' "$SHA^" 2>/dev/null || true)
+          if [ -n "$previous" ]; then
+            printf '\n**Full Changelog**: %s/%s/compare/%s...%s\n' \
+              "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$previous" "$TAG" >> "$notes"
+          fi
+          gh release create "$TAG" --verify-tag --title "$TAG" --notes-file "$notes"
+          echo "Released $TAG" >> "$GITHUB_STEP_SUMMARY"
