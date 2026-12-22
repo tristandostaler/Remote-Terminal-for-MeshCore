@@ -1,0 +1,58 @@
+name: Tag version
+
+# Creates the tag v<version> for the `version` in config.yaml whenever main
+# changes and that tag does not exist yet, so a version bump merged to main is
+# tagged without anyone pushing tags by hand. Re-runs are harmless: an existing
+# tag is left where it is.
+#
+# Tags created with the built-in GITHUB_TOKEN do not start other workflows
+# (GitHub blocks that chain). Nothing here listens for tag pushes today; if a
+# workflow ever should, run it from this one or switch to a personal token.
+
+on:
+  push:
+    branches: [main]
+    paths: [config.yaml, .github/workflows/tag-version.yml]
+  workflow_dispatch:
+
+concurrency:
+  group: tag-version
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  tag:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # to find the commit that set the version
+
+      - name: Read version from config.yaml
+        id: version
+        run: |
+          version=$(sed -n 's/^version:[[:space:]]*"\{0,1\}\([^"]*\)"\{0,1\}[[:space:]]*$/\1/p' config.yaml | head -n1)
+          if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error file=config.yaml::Could not read a MAJOR.MINOR.PATCH version (got '$version')"
+            exit 1
+          fi
+          echo "tag=v$version" >> "$GITHUB_OUTPUT"
+          # Tag the commit that last changed config.yaml (the bump), not
+          # whatever happens to be newest on main.
+          echo "sha=$(git log -1 --format=%H -- config.yaml)" >> "$GITHUB_OUTPUT"
+
+      - name: Create the tag if it is missing
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.version.outputs.tag }}
+          SHA: ${{ steps.version.outputs.sha }}
+        run: |
+          if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" >/dev/null 2>&1; then
+            echo "$TAG already exists; nothing to do."
+            exit 0
+          fi
+          gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$TAG" -f sha="$SHA" >/dev/null
+          echo "Created $TAG at $SHA" >> "$GITHUB_STEP_SUMMARY"
+          echo "Created $TAG at $SHA"
