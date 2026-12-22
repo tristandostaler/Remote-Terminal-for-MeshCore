@@ -13,6 +13,7 @@ import { recordBotLog } from './stores/botLogStore';
 import { recordDecryptProgress } from './stores/decryptProgressStore';
 import { parseWsEvent } from './wsEvents';
 import type {
+  DataChangedPayload,
   MessageDeletedPayload,
   MessageReactionPayload,
   MessageStatusPayload,
@@ -47,6 +48,8 @@ export interface UseWebSocketOptions {
   onMessageDeleted?: (messageId: number) => void;
   onMessageReaction?: (payload: MessageReactionPayload) => void;
   onDecryptProgress?: (progress: DecryptSweepProgress) => void;
+  /** Server state changed in a way no specific event describes: refetch. */
+  onDataChanged?: (payload: DataChangedPayload) => void;
   onError?: (error: ErrorEvent) => void;
   onSuccess?: (success: SuccessEvent) => void;
   onReconnect?: () => void;
@@ -164,6 +167,9 @@ export function useWebSocket(options: UseWebSocketOptions) {
             handlers.onDecryptProgress?.(progress);
             break;
           }
+          case 'data_changed':
+            handlers.onDataChanged?.(msg.data as DataChangedPayload);
+            break;
           case 'message_acked': {
             const ackData = msg.data as {
               message_id: number;

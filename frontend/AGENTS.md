@@ -389,7 +389,8 @@ The tray collapses after an emoji is inserted, after a photo is chosen, after a 
 - Auto reconnect (3s) with cleanup guard on unmount.
 - Heartbeat ping every 30s.
 - Incoming JSON is parsed through `wsEvents.ts`, which validates the top-level envelope and known event type strings, then casts payloads at the handler boundary. It does not schema-validate per-event payload shapes.
-- Event handlers: `health`, `message`, `contact`, `contact_resolved`, `channel`, `raw_packet`, `message_acked`, `message_status`, `message_deleted`, `message_reaction`, `contact_deleted`, `channel_deleted`, `decrypt_progress`, `error`, `success`, `pong` (ignored).
+- Event handlers: `health`, `message`, `contact`, `contact_resolved`, `channel`, `raw_packet`, `message_acked`, `message_status`, `message_deleted`, `message_reaction`, `contact_deleted`, `channel_deleted`, `decrypt_progress`, `data_changed`, `error`, `success`, `pong` (ignored).
+- `data_changed` (sent after the AI assistant changes something, e.g. marks everything read) makes `useRealtimeAppState` refetch unreads, channels, contacts, app settings, radio config and the open conversation, debounced 400 ms so a turn of several changes refetches once.
 - `decrypt_progress` goes straight into `stores/decryptProgressStore.ts` (like `bot_log`), because a sweep ticks several times a second and only the two panels that show it should re-render. The handler on top of that exists for one thing: refreshing unread counts when a sweep finishes.
 - For `raw_packet` events, use `observation_id` as event identity; `id` is a storage reference and may repeat.
 

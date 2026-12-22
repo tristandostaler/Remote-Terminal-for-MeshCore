@@ -116,6 +116,40 @@ describe('useRealtimeAppState', () => {
     mocks.api.getChannels.mockResolvedValue([publicChannel]);
   });
 
+  it('data_changed refetches what the UI shows once, after a burst of changes', async () => {
+    vi.useFakeTimers();
+    try {
+      const fetchAppSettings = vi.fn(async () => {});
+      const { args, fns } = createRealtimeArgs({ fetchAppSettings });
+      const { result } = renderHook(() => useRealtimeAppState(args));
+      seedRawPacketStore({ packets: [rawPacketFixture] });
+
+      // An assistant turn that ran three changing tools in a row.
+      act(() => {
+        result.current.onDataChanged?.({ source: 'assistant', tool: 'call_api' });
+        result.current.onDataChanged?.({ source: 'assistant', tool: 'call_api' });
+        result.current.onDataChanged?.({ source: 'assistant', tool: 'call_api' });
+      });
+      expect(args.refreshUnreads).not.toHaveBeenCalled();
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(500);
+      });
+
+      expect(args.refreshUnreads).toHaveBeenCalledTimes(1);
+      expect(args.reconcileOnReconnect).toHaveBeenCalledTimes(1);
+      expect(mocks.api.getChannels).toHaveBeenCalledTimes(1);
+      expect(args.fetchAllContacts).toHaveBeenCalledTimes(1);
+      expect(fetchAppSettings).toHaveBeenCalledTimes(1);
+      expect(args.fetchConfig).toHaveBeenCalledTimes(1);
+      expect(fns.setChannels).toHaveBeenCalledWith([publicChannel]);
+      // Unlike a reconnect, nothing was missed on the socket: keep the packet feed.
+      expect(getRawPackets()).toHaveLength(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('reconnect clears raw packets and refetches channels/contacts/unreads', async () => {
     const contacts: Contact[] = [
       {

@@ -619,6 +619,7 @@ The admin switch is `PATCH /settings` `virtual_node_allow_admin_commands` (defau
 - `channel_deleted` — channel removed from database (payload: `{ key }`)
 - `error` — toast notification (reconnect failure, missing private key, stuck radio startup, etc.)
 - `success` — toast notification (historical decrypt complete, etc.)
+- `data_changed` — state changed in a way no specific event describes (payload: `{ source, tool? }`); sent after an AI assistant tool changes something. Clients refetch unreads, contacts, channels, settings, radio config and the open conversation
 
 Backend WS sends go through typed serialization in `events.py`. Initial WS connect sends `health` only. Contacts/channels are loaded by REST.
 Client sends `"ping"` text; server replies `{"type":"pong"}`.

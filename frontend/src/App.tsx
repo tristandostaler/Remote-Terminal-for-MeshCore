@@ -482,6 +482,7 @@ export function App() {
     prevHealthRef,
     setHealth,
     fetchConfig,
+    fetchAppSettings,
     reconcileOnReconnect,
     refreshUnreads,
     setChannels,

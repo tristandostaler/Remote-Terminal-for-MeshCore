@@ -65,7 +65,10 @@ the message path.
   `call_api`, which calls the REST API **in-process** through
   `httpx.ASGITransport` (Basic Auth header added when configured). Each `Tool`
   declares `writes` (bool, or a function of the input — `call_api` is a write for
-  any non-GET) and a `summarize` used on the approval card.
+  any non-GET) and a `summarize` used on the approval card. After a write
+  succeeds, `execute_tool` broadcasts a `data_changed` WebSocket event, because
+  many endpoints (mark-all-read, favorites, mute, settings) broadcast nothing and
+  rely on the calling browser to update itself; open browsers refetch on it.
   Tool output should answer the question in one call and say what it covers:
   the window and filters it resolved, and whether the data is partial
   (`get_bot_stats` says so when the capped `bot_runs` table no longer reaches

@@ -1138,9 +1138,27 @@ async def execute_tool(ctx: ToolContext, name: str, tool_input: dict[str, Any]) 
     if tool is None:
         return f"Unknown tool {name!r}", True
     try:
-        return await tool.handler(ctx, tool_input or {}), False
+        text = await tool.handler(ctx, tool_input or {})
     except ToolError as exc:
         return str(exc), True
     except Exception as exc:  # a bug or an unexpected failure: tell the model, log it
         logger.exception("Assistant tool %s failed", name)
         return f"Tool failed unexpectedly: {type(exc).__name__}: {exc}", True
+    if tool.changes_something(tool_input or {}):
+        _announce_change(name)
+    return text, False
+
+
+def _announce_change(tool_name: str) -> None:
+    """Tell open browsers that the assistant changed something, so they refetch.
+
+    Many endpoints the assistant can reach (mark-all-read, favorites, mute,
+    settings...) assume the browser that called them updates its own state and
+    broadcast nothing. When the assistant is the caller, no browser knows.
+    """
+    from app.websocket import broadcast_event
+
+    try:
+        broadcast_event("data_changed", {"source": "assistant", "tool": tool_name}, realtime=False)
+    except Exception:
+        logger.debug("Could not announce assistant change", exc_info=True)

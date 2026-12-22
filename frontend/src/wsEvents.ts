@@ -54,6 +54,15 @@ export interface ChannelDeletedPayload {
   key: string;
 }
 
+/**
+ * Something changed that no specific event describes (sent after the AI
+ * assistant runs a tool that changes state). Clients refetch what they show.
+ */
+export interface DataChangedPayload {
+  source: string;
+  tool?: string;
+}
+
 export interface ToastPayload {
   message: string;
   details?: string;
@@ -74,6 +83,7 @@ export type KnownWsEvent =
   | { type: 'message_reaction'; data: MessageReactionPayload }
   | { type: 'bot_log'; data: BotLogEntry }
   | { type: 'decrypt_progress'; data: DecryptSweepProgress }
+  | { type: 'data_changed'; data: DataChangedPayload }
   | { type: 'error'; data: ToastPayload }
   | { type: 'success'; data: ToastPayload }
   | { type: 'pong'; data?: null };
@@ -112,6 +122,7 @@ export function parseWsEvent(raw: string): ParsedWsEvent {
     case 'message_reaction':
     case 'bot_log':
     case 'decrypt_progress':
+    case 'data_changed':
     case 'error':
     case 'success':
       return {

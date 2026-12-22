@@ -32,6 +32,7 @@ WsEventType = Literal[
     "message_acked",
     "bot_log",
     "decrypt_progress",
+    "data_changed",
     "error",
     "success",
 ]
@@ -57,6 +58,17 @@ class MessageAckedPayload(TypedDict):
     packet_id: NotRequired[int | None]
 
 
+class DataChangedPayload(TypedDict):
+    """Something changed that no specific event describes; clients refetch.
+
+    Sent after the AI assistant runs a tool that changes state (mark all read,
+    favorites, mute, settings...), since those endpoints broadcast nothing.
+    """
+
+    source: str
+    tool: NotRequired[str]
+
+
 class ToastPayload(TypedDict):
     message: str
     details: NotRequired[str]
@@ -74,6 +86,7 @@ _PAYLOAD_ADAPTERS: dict[WsEventType, TypeAdapter[Any]] = {
     "message_acked": TypeAdapter(MessageAckedPayload),
     "bot_log": TypeAdapter(BotLogEntry),
     "decrypt_progress": TypeAdapter(DecryptSweepProgress),
+    "data_changed": TypeAdapter(DataChangedPayload),
     "error": TypeAdapter(ToastPayload),
     "success": TypeAdapter(ToastPayload),
 }

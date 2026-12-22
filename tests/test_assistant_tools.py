@@ -151,3 +151,26 @@ async def test_bot_stats_say_when_the_window_is_partial(test_db, monkeypatch):
     monkeypatch.setattr(BotRunRepository, "MAX_RUNS_KEPT", 1)
     text, _ = await execute_tool(CTX, "get_bot_stats", {"window": "7d"})
     assert "window is partial" in text
+
+
+@pytest.mark.asyncio
+async def test_changing_tool_tells_open_browsers_to_refetch(test_db, monkeypatch):
+    """Endpoints like mark-all-read broadcast nothing; the browser that called them
+    updates itself. When the assistant is the caller, the UI must still refresh."""
+    sent: list[tuple[str, dict]] = []
+    monkeypatch.setattr(
+        "app.websocket.broadcast_event",
+        lambda event_type, data, realtime=True: sent.append((event_type, data)),
+    )
+
+    _, is_error = await execute_tool(
+        CTX, "call_api", {"method": "POST", "path": "/api/read-state/mark-all-read"}
+    )
+    assert not is_error
+    assert sent == [("data_changed", {"source": "assistant", "tool": "call_api"})]
+
+    # Reads and failures change nothing, so they announce nothing.
+    sent.clear()
+    await execute_tool(CTX, "call_api", {"method": "GET", "path": "/api/read-state/unreads"})
+    await execute_tool(CTX, "call_api", {"method": "POST", "path": "/api/no-such-endpoint"})
+    assert sent == []

@@ -1,6 +1,8 @@
 import {
   useCallback,
+  useEffect,
   useMemo,
+  useRef,
   type Dispatch,
   type MutableRefObject,
   type SetStateAction,
@@ -30,6 +32,8 @@ interface UseRealtimeAppStateArgs {
   prevHealthRef: MutableRefObject<HealthStatus | null>;
   setHealth: Dispatch<SetStateAction<HealthStatus | null>>;
   fetchConfig: () => void | Promise<void>;
+  /** Refetch app settings (favorites, mutes, blocks...) after an outside change. */
+  fetchAppSettings?: () => void | Promise<void>;
   reconcileOnReconnect: () => void;
   refreshUnreads: () => Promise<void>;
   setChannels: Dispatch<SetStateAction<Channel[]>>;
@@ -92,6 +96,7 @@ export function useRealtimeAppState({
   prevHealthRef,
   setHealth,
   fetchConfig,
+  fetchAppSettings,
   reconcileOnReconnect,
   refreshUnreads,
   setChannels,
@@ -130,6 +135,44 @@ export function useRealtimeAppState({
       });
     },
     [setChannels]
+  );
+
+  // The assistant changed something (mark all read, favorite, mute, settings,
+  // a deleted message...) through endpoints that broadcast nothing. Refetch
+  // what the UI shows. A turn often runs several such tools back to back, so
+  // wait for a quiet moment and refetch once.
+  const dataChangedTimerRef = useRef<number | null>(null);
+  const refreshAfterExternalChange = useCallback(() => {
+    if (dataChangedTimerRef.current !== null) {
+      window.clearTimeout(dataChangedTimerRef.current);
+    }
+    dataChangedTimerRef.current = window.setTimeout(() => {
+      dataChangedTimerRef.current = null;
+      void refreshUnreads();
+      reconcileOnReconnect();
+      api.getChannels().then(setChannels).catch(console.error);
+      fetchAllContacts()
+        .then((data) => setContacts(data))
+        .catch(console.error);
+      void Promise.resolve(fetchAppSettings?.()).catch(console.error);
+      void Promise.resolve(fetchConfig()).catch(console.error);
+    }, 400);
+  }, [
+    fetchAllContacts,
+    fetchAppSettings,
+    fetchConfig,
+    reconcileOnReconnect,
+    refreshUnreads,
+    setChannels,
+    setContacts,
+  ]);
+  useEffect(
+    () => () => {
+      if (dataChangedTimerRef.current !== null) {
+        window.clearTimeout(dataChangedTimerRef.current);
+      }
+    },
+    []
   );
 
   return useMemo(
@@ -302,8 +345,12 @@ export function useRealtimeAppState({
       onMessageReaction: (payload) => {
         receiveMessageReactions(payload.message_id, payload.reactions);
       },
+      onDataChanged: () => {
+        refreshAfterExternalChange();
+      },
     }),
     [
+      refreshAfterExternalChange,
       activeConversationRef,
       blockedKeysRef,
       blockedNamesRef,
