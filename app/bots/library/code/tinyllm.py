@@ -122,7 +122,7 @@ BOT_META = {
         "`uv sync --extra llm` on the server. Small models are chatty and often wrong: treat "
         "answers as entertainment, not facts."
     ),
-    "version": "1.9.0",
+    "version": "1.10.0",
     "cooldown_seconds": 3,
     "per_user_cooldown_seconds": 20,
     "timeout_seconds": TIME_LIMIT_SECONDS,
@@ -251,6 +251,20 @@ BOT_META = {
             "help": (
                 "A hard cap, whatever the model writes: a longer answer is cut back to "
                 "whole sentences that fit."
+            ),
+        },
+        {
+            "key": "suggest_bots",
+            "label": "Point to the bot that has the answer",
+            "type": "bool",
+            "default": True,
+            "help": (
+                "The model cannot run the other bots, so it would make up a forecast. With "
+                "this on, a question another bot on this node answers gets its command "
+                "instead, right away and without the model: `ask weather in Montreal` replies "
+                "`send: wx Montreal`. Covers weather, rain, air quality, sunrise and sunset, "
+                "the moon, earthquakes, HF conditions, aurora, aircraft and the list of "
+                "commands, in English and French. Only bots that are on and not private."
             ),
         },
         {
@@ -744,6 +758,20 @@ async def ask(ctx, msg):
     if msg.is_dm and ctx.sender_is_admin and words[:1] == [MISSED_WORD]:
         await show_missed(ctx, clear=words[1:] == ["clear"])
         return
+    if ctx.settings.get("suggest_bots", True):
+        # Before the model is touched, so it works while one is still loading.
+        from app.bots.bots_utils.tinyllm.bot_hints import suggest_command
+
+        hint = suggest_command(
+            msg.arg_text,
+            ctx.get_enabled_bots(),
+            prefix=ctx.command_prefix,
+            is_admin=bool(ctx.sender_is_admin),
+        )
+        if hint:
+            mention = f"@[{msg.sender_name}] " if not msg.is_dm and msg.sender_name else ""
+            await ctx.reply(f"🤖 {mention}{hint}")
+            return
     started = time.monotonic()
     if ctx.settings.get("use_docs", True):
         # Create the notes folder on the bot's first run, not its first real

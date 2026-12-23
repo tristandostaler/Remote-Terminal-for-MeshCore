@@ -3,6 +3,10 @@
 Only what changed in each Home Assistant version. The full project history is in the
 [main changelog](https://github.com/tristandostaler/Remote-Terminal-for-MeshCore/blob/main/CHANGELOG.md).
 
+## 1.46.0
+
+- **The tinyllm bot points to the bot that has the answer.** `ask weather in Montreal` now replies `send: wx Montreal` instead of letting the AI model guess. It works in English and French for weather, rain, air quality, sunrise and sunset, the moon, earthquakes, HF conditions, aurora, aircraft and the list of commands, and only suggests bots you have turned on. To turn it off: Bots → tinyllm → Settings → **Point to the bot that has the answer**.
+
 ## 1.45.0
 
 - **Three more models for the tinyllm bot** (Bots → tinyllm → Settings): **LFM2.5 350M**, a newer and very light model; **Luth LFM2 700M**, trained further on French; and **Qwen3 0.6B**, the newer generation of the default model. Qwen3 can think step by step before it answers: turn on **Thinking**, under the model, if you accept slower answers. All three need less memory than the default Qwen2.5 0.5B.

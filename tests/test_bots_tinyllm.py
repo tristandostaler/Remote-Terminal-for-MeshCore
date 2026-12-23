@@ -1882,6 +1882,100 @@ class TestReviewFixes:
         assert schema[0]["type"] == "section"
 
 
+class TestBotHints:
+    """Questions another bot answers get its command, not a made-up answer."""
+
+    BOTS = [
+        {"keywords": ["wx", "weather"]},
+        {"keywords": ["rain"]},
+        {"keywords": ["aqi"]},
+        {"keywords": ["sun"]},
+        {"keywords": ["moon"]},
+        {"keywords": ["quake"]},
+        {"keywords": ["help"]},
+    ]
+
+    @pytest.mark.parametrize(
+        ("question", "command"),
+        [
+            ("what's the weather today?", "wx (or wx <place>)"),
+            ("weather in Montreal", "wx Montreal"),
+            ("weather montreal", "wx montreal"),
+            ("weather for New York tomorrow", "wx New York"),
+            ("is there a forecast for Paris", "wx Paris"),
+            ("will it rain in Laval tomorrow?", "wx Laval"),
+            ("is it raining?", "rain (or rain <place>)"),
+            ("will it rain in 2 hours", "rain (or rain <place>)"),
+            ("quelle est la météo?", "wx (ou wx <ville>)"),
+            ("météo à Québec demain", "wx Québec"),
+            ("quel temps fait-il à Val-d'Or ?", "wx Val-d'Or"),
+            ("qualité de l'air à Montréal", "aqi Montréal"),
+            ("à quelle heure est le coucher de soleil ?", "sun (ou sun <ville>)"),
+            ("when is the next full moon?", "moon"),
+            ("any earthquakes today?", "quake"),
+            ("what bots are available?", "help"),
+            ("what commands do you have?", "help"),
+        ],
+    )
+    def test_plain_requests_get_the_command(self, question, command):
+        from app.bots.bots_utils.tinyllm.bot_hints import suggest_command
+
+        hint = suggest_command(question, self.BOTS)
+        assert hint and hint.split(": " if "send:" in hint else " : ", 1)[1] == command
+
+    @pytest.mark.parametrize(
+        "question",
+        [
+            "",
+            "capital of France?",
+            "how does weather affect radio range?",
+            "what to do in an earthquake",
+            "que faire si la météo est mauvaise",
+            "what is rain?",
+            "weather radio",
+            "snow boots",
+            "how do I collect rain water?",
+            "temperature for baking bread",
+            "what is the boiling temperature of water",
+            "what command reboots a repeater?",
+        ],
+    )
+    def test_questions_about_a_topic_go_to_the_model(self, question):
+        from app.bots.bots_utils.tinyllm.bot_hints import suggest_command
+
+        assert suggest_command(question, self.BOTS) is None
+
+    def test_only_commands_the_asker_can_use(self):
+        from app.bots.bots_utils.tinyllm.bot_hints import suggest_command
+
+        assert suggest_command("weather in Paris", []) is None
+        gwx = [{"keywords": ["gwx"]}]
+        assert suggest_command("weather in Paris", gwx, prefix="!") == (
+            "For the weather, send: !gwx Paris"
+        )
+        # Without the rain bot, the weather bot answers, and is named as such.
+        assert suggest_command("is it raining in Paris", gwx) == "For the weather, send: gwx Paris"
+        admin = [{"keywords": ["wx"], "admin_only": True}]
+        assert suggest_command("weather in Paris", admin) is None
+        assert suggest_command("weather in Paris", admin, is_admin=True)
+
+    async def test_the_bot_replies_without_the_model(self, test_db, monkeypatch):
+        from app.bots.api import BotContext
+
+        monkeypatch.setattr(
+            BotContext, "get_enabled_bots", lambda self: [{"name": "wx", "keywords": ["wx"]}]
+        )
+        request = BotTestRequest(text="ask weather in Paris", sender_name="Ada")
+        runtime = _FakeRuntime(state="downloading")
+        assert await _run(monkeypatch, runtime, request) == [
+            "🤖 @[Ada] For the weather, send: !wx Paris"
+        ]
+        assert runtime.asked == []
+        runtime = _FakeRuntime()
+        await _run(monkeypatch, runtime, request, settings={"suggest_bots": False})
+        assert len(runtime.asked) == 1
+
+
 class TestSynonyms:
     """synonyms.txt in the docs folder: the operator's own word groups."""
 

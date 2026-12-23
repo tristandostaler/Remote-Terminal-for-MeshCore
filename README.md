@@ -452,6 +452,13 @@ server**: no Ollama, no cloud API, no GPU. It ships disabled.
    silence or when you send `ask reset`. Channels and rooms are never
    remembered.
 
+   The model cannot run the other bots. When one of them has the
+   answer, tinyllm replies with the command to send instead: `ask weather in
+   Montreal` gets `send: wx Montreal`. It covers weather, rain, air quality,
+   sunrise and sunset, the moon, earthquakes, HF conditions, aurora, aircraft
+   and the list of commands, in English and French, for bots that are on and
+   not private. Turn it off with **Point to the bot that has the answer**.
+
    **Reference notes.** For knowledge questions the bot searches a folder of
    markdown files, `tinyllm-docs` beside the database (in the add-on's config
    folder on Home Assistant), and gives the best-matching sections to the
