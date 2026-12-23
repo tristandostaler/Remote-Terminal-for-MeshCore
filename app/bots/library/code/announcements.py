@@ -14,7 +14,8 @@ BOT_META = {
         "maximum is refused rather than split, so an announcement stays one frame. The usual way "
         "to push a notice to a channel from a DM."
     ),
-    "version": "1.1.1",
+    "version": "1.2.0",
+    "topics": False,
     "admin_only": True,
     "settings_schema": [
         {

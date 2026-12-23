@@ -18,7 +18,8 @@ BOT_META = {
         "read the local contact list, so the answer is only as complete as what this node has "
         "heard."
     ),
-    "version": "1.1.1",
+    "version": "1.2.0",
+    "topics": False,
 }
 
 

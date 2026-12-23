@@ -12,7 +12,8 @@ BOT_META = {
         "commit hash, and the bot library version. Useful for confirming what a remote node is "
         "running before blaming the mesh for a bug. Local and one frame long."
     ),
-    "version": "1.1.1",
+    "version": "1.2.0",
+    "topics": False,
 }
 
 

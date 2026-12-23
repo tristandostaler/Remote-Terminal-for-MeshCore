@@ -37,7 +37,11 @@ BOT_META = {
         "yourself on the Triggers tab, and is split across as many numbered parts as it needs. "
         "Usually the first bot worth enabling."
     ),
-    "version": "1.4.1",
+    "version": "1.5.0",
+    "takes_place": False,
+    "topics": {
+        "help": ["bots", "what can you do", "commandes", "que peux tu faire", "que sais tu faire"],
+    },
 }
 
 

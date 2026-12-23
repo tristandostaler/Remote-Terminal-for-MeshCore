@@ -20,7 +20,9 @@ BOT_META = {
         "generous cooldown. Fill in the panel details before enabling, or the answer describes "
         "someone else's roof."
     ),
-    "version": "1.1.1",
+    "version": "1.2.0",
+    "takes_place": False,
+    "topics": {"solarforecast": ["solar production", "solar panels", "panneaux solaires"]},
     "cooldown_seconds": 60,
     "settings_schema": [
         {

@@ -452,12 +452,15 @@ server**: no Ollama, no cloud API, no GPU. It ships disabled.
    silence or when you send `ask reset`. Channels and rooms are never
    remembered.
 
-   The model cannot run the other bots. When one of them has the
-   answer, tinyllm replies with the command to send instead: `ask weather in
-   Montreal` gets `send: wx Montreal`. It covers weather, rain, air quality,
-   sunrise and sunset, the moon, earthquakes, HF conditions, aurora, aircraft
-   and the list of commands, in English and French, for bots that are on and
-   not private. Turn it off with **Point to the bot that has the answer**.
+   The model cannot run the other bots, but it can point to them. When words
+   of the question match bots that are on, the model gets those bots as tools
+   and decides: `ask weather in Montreal` gets `send: wx Montreal`, while
+   `ask how does weather work` gets the model's own answer. The list comes
+   from the bots themselves, so your own bots count too, by their commands;
+   add `topics` to a bot's `BOT_META` for other words. Private bots are never
+   suggested. A tiny model sometimes misses and answers by itself; Qwen3 with
+   **Thinking** on chooses best. Turn it off with **Let the model point to
+   other bots**.
 
    **Reference notes.** For knowledge questions the bot searches a folder of
    markdown files, `tinyllm-docs` beside the database (in the add-on's config

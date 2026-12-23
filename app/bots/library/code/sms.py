@@ -61,7 +61,8 @@ BOT_META = {
         "a webhook token set below, and this server reachable from the provider at the callback "
         "URL shown there."
     ),
-    "version": "1.7.1",
+    "version": "1.8.0",
+    "topics": False,
     "admin_only": True,
     "settings_schema": [
         {

@@ -30,7 +30,13 @@ BOT_META = {
         "HamQSL fetch is cached for a few minutes, so asking for both costs one request. Internet "
         "access required."
     ),
-    "version": "1.2.1",
+    "version": "1.3.0",
+    "takes_place": False,
+    "topics": {
+        "bands": ["band conditions", "hf conditions", "propagation", "conditions hf"],
+        "aurora": ["northern lights", "aurore", "aurores"],
+        "solar": ["space weather", "solar flare", "sunspots", "éruption solaire"],
+    },
     "cooldown_seconds": 5,
 }
 

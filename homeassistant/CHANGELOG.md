@@ -5,7 +5,7 @@ Only what changed in each Home Assistant version. The full project history is in
 
 ## 1.46.0
 
-- **The tinyllm bot points to the bot that has the answer.** `ask weather in Montreal` now replies `send: wx Montreal` instead of letting the AI model guess. It works in English and French for weather, rain, air quality, sunrise and sunset, the moon, earthquakes, HF conditions, aurora, aircraft and the list of commands, and only suggests bots you have turned on. To turn it off: Bots → tinyllm → Settings → **Point to the bot that has the answer**.
+- **The tinyllm bot can point to your other bots.** `ask weather in Montreal` now replies `send: wx Montreal` instead of making up a forecast. The AI model decides: `ask how does weather work` still gets its own answer. It knows the bots you have turned on, your own included, in English and French. Small models sometimes miss; Qwen3 with **Thinking** on chooses best. To turn it off: Bots → tinyllm → Settings → **Let the model point to other bots**.
 
 ## 1.45.0
 

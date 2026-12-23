@@ -79,7 +79,8 @@ BOT_META = {
         "has heard; a public-key prefix always works. `mbx help` prints the full guide; messages "
         "live in the SQLite file configured below."
     ),
-    "version": "5.1.1",
+    "version": "5.2.0",
+    "topics": False,
     "respond_to_dms": True,
     "settings_schema": [
         {

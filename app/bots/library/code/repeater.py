@@ -21,7 +21,8 @@ BOT_META = {
         "command. The destructive fleet operations — purge, restore, auto-manage — deliberately "
         "stay in Settings › Radio-App Management, where they ask for confirmation first."
     ),
-    "version": "1.2.1",
+    "version": "1.3.0",
+    "topics": False,
     "admin_only": True,
     "respond_to_dms": True,
 }

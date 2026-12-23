@@ -17,7 +17,8 @@ BOT_META = {
         "precipitation forecast for the location. With no place it uses the default location "
         "below. No API key; the server needs internet access."
     ),
-    "version": "1.1.1",
+    "version": "1.2.0",
+    "topics": {"rain": ["umbrella", "pluie", "pleuvoir", "pleut", "parapluie"]},
     "cooldown_seconds": 3,
     "settings_schema": [
         {

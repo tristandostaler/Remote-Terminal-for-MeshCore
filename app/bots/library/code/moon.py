@@ -19,7 +19,9 @@ BOT_META = {
         "next full and new moon. It is pure arithmetic from a known new-moon epoch, so it needs no "
         "API key and no internet access — it answers just as well on an isolated node."
     ),
-    "version": "1.1.1",
+    "version": "1.2.0",
+    "takes_place": False,
+    "topics": {"moon": ["lune"]},
 }
 
 _SYNODIC_DAYS = 29.530588853

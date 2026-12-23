@@ -25,6 +25,12 @@ import re
 import time
 
 from app.bots.api import contact_listed
+from app.bots.bots_utils.tinyllm.bot_tools import (
+    find_tools,
+    picked_tools,
+    tool_reply,
+    tools_prompt,
+)
 from app.bots.bots_utils.tinyllm.llm import (
     CONTEXT_CHOICES,
     CONTEXT_TOKENS,
@@ -255,16 +261,16 @@ BOT_META = {
         },
         {
             "key": "suggest_bots",
-            "label": "Point to the bot that has the answer",
+            "label": "Let the model point to other bots",
             "type": "bool",
             "default": True,
             "help": (
                 "The model cannot run the other bots, so it would make up a forecast. With "
-                "this on, a question another bot on this node answers gets its command "
-                "instead, right away and without the model: `ask weather in Montreal` replies "
-                "`send: wx Montreal`. Covers weather, rain, air quality, sunrise and sunset, "
-                "the moon, earthquakes, HF conditions, aurora, aircraft and the list of "
-                "commands, in English and French. Only bots that are on and not private."
+                "this on, the bots whose words are in the question are offered to it as "
+                "tools. It picks one, and the reply is the command to send (`ask weather in "
+                "Montreal`: `send: wx Montreal`), or it answers by itself (`ask how does "
+                "weather work`). Only bots that are on and not private. Your own bots are "
+                "included by their commands; add `topics` to BOT_META for other words."
             ),
         },
         {
@@ -758,20 +764,6 @@ async def ask(ctx, msg):
     if msg.is_dm and ctx.sender_is_admin and words[:1] == [MISSED_WORD]:
         await show_missed(ctx, clear=words[1:] == ["clear"])
         return
-    if ctx.settings.get("suggest_bots", True):
-        # Before the model is touched, so it works while one is still loading.
-        from app.bots.bots_utils.tinyllm.bot_hints import suggest_command
-
-        hint = suggest_command(
-            msg.arg_text,
-            ctx.get_enabled_bots(),
-            prefix=ctx.command_prefix,
-            is_admin=bool(ctx.sender_is_admin),
-        )
-        if hint:
-            mention = f"@[{msg.sender_name}] " if not msg.is_dm and msg.sender_name else ""
-            await ctx.reply(f"🤖 {mention}{hint}")
-            return
     started = time.monotonic()
     if ctx.settings.get("use_docs", True):
         # Create the notes folder on the bot's first run, not its first real
@@ -822,10 +814,23 @@ async def ask(ctx, msg):
     # Never more than half the context, so the question always has room.
     think = min(thinking_tokens(ctx, spec), n_ctx // 2)
     prompt = system_prompt_for(ctx.settings, spec, prompt_values(msg.sender_name, max_tokens))
+    # Other bots that may have the answer, for the model to choose from.
+    tools = []
+    if ctx.settings.get("suggest_bots", True):
+        tools = find_tools(
+            question,
+            ctx.get_enabled_bots(),
+            own_name=ctx.bot_name,
+            is_admin=bool(ctx.sender_is_admin),
+        )
+        if tools:
+            ctx.log("other bots offered: " + ", ".join(tool.command for tool in tools))
+    tool_text = tools_prompt(tools, thinking=think > 0)
     # What the context has room for once the prompt, question and answer are in.
     free_chars = (
         n_ctx * CHARS_PER_TOKEN
         - len(prompt)
+        - len(tool_text)
         - len(question)
         - (max_tokens + think) * CHARS_PER_TOKEN
         - TEMPLATE_OVERHEAD_CHARS
@@ -854,7 +859,7 @@ async def ask(ctx, msg):
         room = min(room, int(_number(ctx, "notes_max_chars", NOTES_MAX_CHARS, 200, 3000)))
         searched = time.monotonic()
         notes, titles = await asyncio.to_thread(reference_notes, f"{question} {earlier}", room)
-        if not titles and not ctx.is_test:
+        if not titles and not tools and not ctx.is_test:
             await note_missed(ctx, question)
         ctx.log(
             f"notes: {len(notes)} chars from {len(titles)} section(s) "
@@ -899,12 +904,16 @@ async def ask(ctx, msg):
                     ctx.log(f"notes check skipped: {exc}", "WARNING")
 
     def ask_model(earlier, with_notes):
-        system = {"role": "system", "content": prompt + (notes if with_notes else "")}
+        system = {"role": "system", "content": prompt + (notes if with_notes else "") + tool_text}
         return asyncio.to_thread(
             llm_runtime.generate,
             [system, *earlier, {"role": "user", "content": question}],
             max_tokens=max_tokens,
-            temperature=_number(ctx, "temperature", 0.7, 0.0, 1.5),
+            # Choosing a tool is a decision, not prose: no randomness in it. Not
+            # when thinking, which gets worse at 0 (measured, and Qwen's advice).
+            temperature=(
+                0.0 if tools and not think else _number(ctx, "temperature", 0.7, 0.0, 1.5)
+            ),
             # Timed from the start of the run, on the same clock as the
             # engine's Time limit: the answer is done the configured margin
             # before it, and a hung model process is stopped inside it.
@@ -957,6 +966,10 @@ async def ask(ctx, msg):
         f"(whole run {time.monotonic() - started:.1f} s)"
     )
     answer = " ".join(answer.split()) or "(no answer)"
+    picked = picked_tools(answer, tools)
+    if picked:
+        # The robot keeps it out of the DM memory: it is not an answer to build on.
+        answer = f"🤖 {tool_reply(question, picked, ctx.command_prefix)}"
     if not msg.is_dm and msg.sender_name:
         # @[name] is the mention syntax mesh clients highlight.
         answer = f"@[{msg.sender_name}] {answer}"

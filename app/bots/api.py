@@ -967,6 +967,8 @@ class BotContext:
             keywords: list[str] = []
             for kws, _handler in loaded.keyword_map:
                 keywords.extend(kws)
+            meta = loaded.code.namespace.get("BOT_META")
+            meta = meta if isinstance(meta, dict) else {}
             out.append(
                 {
                     "name": record.name,
@@ -975,6 +977,8 @@ class BotContext:
                     "long_description": record.long_description,
                     "admin_only": record.admin_only,
                     "keywords": keywords,
+                    # For the tinyllm bot's tools; see bots/library/__init__.py.
+                    **{k: meta[k] for k in ("topics", "takes_place", "backup_for") if k in meta},
                 }
             )
         out.sort(key=lambda b: (b["category"], b["name"]))

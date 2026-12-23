@@ -17,7 +17,8 @@ BOT_META = {
         "argument the default location configured below is used. No API key is needed, but the "
         "server needs internet access."
     ),
-    "version": "1.1.1",
+    "version": "1.2.0",
+    "topics": {"aqi": ["air quality", "smog", "smoke", "qualité de l'air", "fumée"]},
     "cooldown_seconds": 3,
     "settings_schema": [
         {

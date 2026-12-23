@@ -22,7 +22,8 @@ BOT_META = {
         "configured below. The search radius is set in nautical miles. No API key, but the server "
         "needs internet access."
     ),
-    "version": "1.1.1",
+    "version": "1.2.0",
+    "topics": {"airplanes": ["plane", "flight overhead", "avion", "avions"]},
     "cooldown_seconds": 5,
     "settings_schema": [
         {

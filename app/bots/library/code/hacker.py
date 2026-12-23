@@ -18,7 +18,8 @@ BOT_META = {
         "is ever executed — the keywords only pick a joke line. It answers to a long list of shell "
         "words, so keep it away from channels where those get typed in earnest. Offline."
     ),
-    "version": "1.2.1",
+    "version": "1.3.0",
+    "topics": False,
 }
 
 KEYWORDS = (

@@ -157,11 +157,16 @@ operators).
   out. `history_messages` (default 10) of them, trimmed to
   `HISTORY_MAX_CHARS`, starting with a user turn. A prompt over the context
   window with history is retried once without it.
-  **Command suggestions** (`app/bots/bots_utils/tinyllm/bot_hints.py`): fixed
-  rules, no model, answer "weather in Paris" with `send: wx Paris` when that bot
-  is on (`suggest_bots` setting). Precision first: anything left in the question
-  beyond topic, time and place sends it to the model. A new data bot worth
-  pointing to needs a `_Topic` there.
+  **Other bots as tools** (`app/bots/bots_utils/tinyllm/bot_tools.py`,
+  `suggest_bots` setting): `find_tools` matches the question against the enabled
+  bots' keywords and `topics` (at most 3), `tools_prompt` offers them to the
+  model by number, `picked_tools` reads its choice and `tool_reply` writes the
+  command, place included. The model only decides; it never writes the command,
+  because sub-1B models copy it wrong. Temperature is 0 when tools are offered
+  without thinking, and the wording differs with and without thinking: both were measured, so
+  measure again on real models before changing either. No bot is named there: a
+  bot describes itself in `BOT_META` with `topics` (other words for its data;
+  `False` = never offered), `takes_place: False` and `backup_for`.
   **Reference notes** (`app/bots/bots_utils/tinyllm/llm_docs.py`): BM25 keyword search (no
   second model, no RAM) over the `.md` files in `settings.llm_docs_dir`
   (`tinyllm-docs` beside the database), split into sections at headings and

@@ -23,6 +23,11 @@ dict (read by exec'ing the source through the normal loader):
         "per_user_cooldown_seconds": 0,
         "queue_threshold_seconds": 0,
         "timeout_seconds": 10,         # optional; how long one run may take
+        # Optional, for the tinyllm bot, which offers other bots to its model as
+        # tools when a question holds one of their commands (user bots too):
+        "topics": {"wx": ["météo"]},   # more wordings, per command; False: never
+        "takes_place": True,           # False: no place after the command
+        "backup_for": "wx",            # only offered when nothing answers "wx"
     }
 
 All seeded bots are scoped to the default bot channels (``app/bot_scope.py``)

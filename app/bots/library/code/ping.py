@@ -26,7 +26,8 @@ BOT_META = {
         "message was scoped; and your clock offset when it is far enough off to matter. One frame "
         "in, one frame out, which makes it the standard first check from a new spot."
     ),
-    "version": "1.3.3",
+    "version": "1.4.0",
+    "topics": False,
 }
 
 # Below this the two clocks are close enough that reporting the delta is noise.

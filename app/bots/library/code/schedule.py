@@ -15,7 +15,8 @@ BOT_META = {
         "three soonest and counts the rest. A quick way to check what is queued without opening "
         "the app."
     ),
-    "version": "1.1.1",
+    "version": "1.2.0",
+    "topics": False,
     "respond_to_dms": True,
 }
 

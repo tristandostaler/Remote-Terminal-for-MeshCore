@@ -19,7 +19,8 @@ BOT_META = {
         "one before enabling, as an empty token keeps the hook shut. Messages are capped at 400 "
         "characters. Wire it to alerting, home automation, or a cron job on another host."
     ),
-    "version": "1.0.1",
+    "version": "1.1.0",
+    "topics": False,
     "settings_schema": [
         {
             "key": "webhook_token",

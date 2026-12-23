@@ -19,7 +19,8 @@ BOT_META = {
         "one repeater shares a prefix. The hop width setting must match the number of bytes per "
         "hop your mesh uses."
     ),
-    "version": "1.1.1",
+    "version": "1.2.0",
+    "topics": False,
     "settings_schema": [
         {
             "key": "hop_width",

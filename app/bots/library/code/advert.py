@@ -18,7 +18,8 @@ BOT_META = {
         "zero-hop one that only direct neighbours hear. Enable it so a remote operator can "
         "re-announce this node without opening the app."
     ),
-    "version": "1.1.1",
+    "version": "1.2.0",
+    "topics": False,
     "admin_only": True,
     "cooldown_seconds": 3600,
     "settings_schema": [

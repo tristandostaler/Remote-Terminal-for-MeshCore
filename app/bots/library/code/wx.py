@@ -25,7 +25,20 @@ BOT_META = {
         "the morning channel and add a cron trigger on the Triggers tab to push a daily forecast "
         "there."
     ),
-    "version": "1.2.1",
+    "version": "1.3.0",
+    "topics": {
+        "wx": [
+            "forecast",
+            "temperature",
+            "rain",
+            "snow",
+            "storm",
+            "umbrella",
+            "météo",
+            "prévisions",
+        ]
+        + ["quel temps", "température", "pluie", "pleuvoir", "pleut", "neige", "neiger", "orage"],
+    },
     "cooldown_seconds": 3,
     "settings_schema": [
         {

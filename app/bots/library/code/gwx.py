@@ -18,7 +18,21 @@ BOT_META = {
         "where the US-only NWS data behind `wx` has nothing to say. The server needs internet "
         "access."
     ),
-    "version": "1.2.1",
+    "version": "1.3.0",
+    "backup_for": "wx",
+    "topics": {
+        "gwx": ["weather", "forecast", "temperature", "rain", "snow", "storm", "umbrella", "météo"]
+        + [
+            "prévisions",
+            "quel temps",
+            "température",
+            "pluie",
+            "pleuvoir",
+            "pleut",
+            "neige",
+            "neiger",
+        ],
+    },
     "cooldown_seconds": 3,
     "settings_schema": [
         {

@@ -13,7 +13,8 @@ BOT_META = {
         "enabled or failing to load. DM-only and admin-gated — it describes the server, not the "
         "mesh. Use it to check on a node you are not sitting in front of."
     ),
-    "version": "1.1.1",
+    "version": "1.2.0",
+    "topics": False,
     "admin_only": True,
     "respond_to_dms": True,
 }

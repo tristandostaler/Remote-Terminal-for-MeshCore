@@ -15,7 +15,8 @@ BOT_META = {
         "Because it reacts to very common words, leave it on the bot channels and DMs unless you "
         "widen its scope deliberately."
     ),
-    "version": "1.2.1",
+    "version": "1.3.0",
+    "topics": False,
 }
 
 KEYWORDS = (

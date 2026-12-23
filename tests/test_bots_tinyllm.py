@@ -1882,98 +1882,154 @@ class TestReviewFixes:
         assert schema[0]["type"] == "section"
 
 
-class TestBotHints:
-    """Questions another bot answers get its command, not a made-up answer."""
+class TestBotTools:
+    """Other bots offered to the model as tools, found from their own metadata."""
 
-    BOTS = [
-        {"keywords": ["wx", "weather"]},
-        {"keywords": ["rain"]},
-        {"keywords": ["aqi"]},
-        {"keywords": ["sun"]},
-        {"keywords": ["moon"]},
-        {"keywords": ["quake"]},
-        {"keywords": ["help"]},
-    ]
+    @pytest.fixture(scope="class")
+    def bots(self):
+        """Every built-in as ``ctx.get_enabled_bots()`` describes it."""
+        from app.bots.library import list_library
+
+        extra = ("topics", "takes_place", "backup_for")
+        return [
+            {
+                "name": e["name"],
+                "description": e["description"],
+                "admin_only": bool(e.get("admin_only")),
+                "keywords": load_bot_code(e["code"]).declared_keywords,
+                **{k: e[k] for k in extra if k in e},
+            }
+            for e in list_library()
+        ]
+
+    @staticmethod
+    def _commands(question, bots, **kwargs):
+        from app.bots.bots_utils.tinyllm.bot_tools import find_tools
+
+        return [t.command for t in find_tools(question, bots, own_name="tinyllm", **kwargs)]
 
     @pytest.mark.parametrize(
         ("question", "command"),
         [
-            ("what's the weather today?", "wx (or wx <place>)"),
-            ("weather in Montreal", "wx Montreal"),
-            ("weather montreal", "wx montreal"),
-            ("weather for New York tomorrow", "wx New York"),
-            ("is there a forecast for Paris", "wx Paris"),
-            ("will it rain in Laval tomorrow?", "wx Laval"),
-            ("is it raining?", "rain (or rain <place>)"),
-            ("will it rain in 2 hours", "rain (or rain <place>)"),
-            ("quelle est la météo?", "wx (ou wx <ville>)"),
+            ("weather in Montreal?", "weather Montreal"),
+            ("weather montreal", "weather montreal"),
+            ("forecast for New York tomorrow", "wx New York"),
+            ("will it rain tomorrow in Laval?", "rain Laval"),
+            ("what will the weather be for my trip to Paris", "weather Paris"),
             ("météo à Québec demain", "wx Québec"),
+            ("météo à Rivière au Renard", "wx Rivière au Renard"),
             ("quel temps fait-il à Val-d'Or ?", "wx Val-d'Or"),
+            ("météo à La Tuque", "wx La Tuque"),
             ("qualité de l'air à Montréal", "aqi Montréal"),
-            ("à quelle heure est le coucher de soleil ?", "sun (ou sun <ville>)"),
-            ("when is the next full moon?", "moon"),
+            ("à quelle heure est le coucher de soleil ?", "sun"),
+            ("will it rain in 2 hours", "rain"),
+            ("when is the next full moon in Paris?", "moon"),
             ("any earthquakes today?", "quake"),
+            ("show me the northern lights forecast", "aurora"),
             ("what bots are available?", "help"),
-            ("what commands do you have?", "help"),
         ],
     )
-    def test_plain_requests_get_the_command(self, question, command):
-        from app.bots.bots_utils.tinyllm.bot_hints import suggest_command
+    def test_finds_the_command_and_the_place(self, bots, question, command):
+        assert command in self._commands(question, bots)
 
-        hint = suggest_command(question, self.BOTS)
-        assert hint and hint.split(": " if "send:" in hint else " : ", 1)[1] == command
+    def test_questions_about_a_topic_are_left_to_the_model_to_judge(self, bots):
+        assert self._commands("how does weather work?", bots) == ["weather"]
 
     @pytest.mark.parametrize(
-        "question",
-        [
-            "",
-            "capital of France?",
-            "how does weather affect radio range?",
-            "what to do in an earthquake",
-            "que faire si la météo est mauvaise",
-            "what is rain?",
-            "weather radio",
-            "snow boots",
-            "how do I collect rain water?",
-            "temperature for baking bread",
-            "what is the boiling temperature of water",
-            "what command reboots a repeater?",
-        ],
+        "question", ["", "capital of France?", "hello!", "what is a repeater?", "test my antenna"]
     )
-    def test_questions_about_a_topic_go_to_the_model(self, question):
-        from app.bots.bots_utils.tinyllm.bot_hints import suggest_command
+    def test_unrelated_or_opted_out(self, bots, question):
+        assert self._commands(question, bots) == []
 
-        assert suggest_command(question, self.BOTS) is None
+    def test_a_custom_bot_needs_no_setup(self):
+        tides = {"name": "tides", "description": "Tide times", "keywords": ["tides", "marees"]}
+        assert self._commands("tides in Rimouski", [tides]) == ["tides Rimouski"]
+        assert self._commands("marées à Rimouski", [tides]) == ["marees Rimouski"]
+        assert self._commands("high water in Rimouski", [tides]) == []
+        tides["topics"] = {"tides": ["high water"], "gone": ["low water"]}
+        assert self._commands("high water in Rimouski", [tides]) == ["tides Rimouski"]
+        assert self._commands("low water in Rimouski", [tides]) == []
 
-    def test_only_commands_the_asker_can_use(self):
-        from app.bots.bots_utils.tinyllm.bot_hints import suggest_command
+    def test_backup_and_admin_bots(self, bots):
+        gwx = [b for b in bots if b["name"] == "gwx"]
+        assert self._commands("weather in Paris", gwx) == ["gwx Paris"]
+        assert not any(c.startswith("gwx") for c in self._commands("weather in Paris", bots))
+        admin = [{"name": "x", "keywords": ["secret"], "admin_only": True}]
+        assert self._commands("secret", admin) == []
+        assert self._commands("secret", admin, is_admin=True) == ["secret"]
 
-        assert suggest_command("weather in Paris", []) is None
-        gwx = [{"keywords": ["gwx"]}]
-        assert suggest_command("weather in Paris", gwx, prefix="!") == (
-            "For the weather, send: !gwx Paris"
+    def test_topics_name_commands_the_bot_has(self, bots):
+        for b in bots:
+            for command in b.get("topics") or {}:
+                assert command in b["keywords"], b["name"]
+
+    def test_the_models_pick(self):
+        from app.bots.bots_utils.tinyllm.bot_tools import Tool, picked_tools, tool_reply
+
+        wx, rain = Tool("wx", "wx Laval", "d"), Tool("rain", "rain Laval", "d")
+        assert picked_tools("Tool 2: rain - nowcast", [wx, rain]) == [rain]
+        assert picked_tools("Tool 1 or Tool 2.", [wx, rain]) == [wx, rain]
+        assert picked_tools("Tool 7", [wx, rain]) == [wx]
+        no_data = "I don\u2019t have access to live weather data."
+        assert picked_tools(no_data, [wx, rain]) == [wx, rain]
+        assert picked_tools("Warm air rises and cools.", [wx, rain]) == []
+        assert picked_tools("Tool 1", []) == []
+        # How the models answer without thinking, some of it seen for real.
+        assert picked_tools("Send 2", [wx, rain]) == [rain]
+        assert picked_tools("Send 12", [wx, rain]) == [wx]
+        assert picked_tools(f"{wx.command}.", [wx, rain]) == [wx]
+        unavailable = "The forecast is not available. Please check the rain bot for live data."
+        assert picked_tools(unavailable, [wx, rain]) == [wx, rain]
+        assert picked_tools("Send a message to 2 friends.", [wx, rain]) == []
+        assert (
+            tool_reply("rain in Laval?", [rain], "!") == "The rain bot has that, send: !rain Laval"
         )
-        # Without the rain bot, the weather bot answers, and is named as such.
-        assert suggest_command("is it raining in Paris", gwx) == "For the weather, send: gwx Paris"
-        admin = [{"keywords": ["wx"], "admin_only": True}]
-        assert suggest_command("weather in Paris", admin) is None
-        assert suggest_command("weather in Paris", admin, is_admin=True)
+        assert tool_reply("météo à Laval", [wx, rain]) == (
+            "D'autres bots ont la réponse, envoie : wx Laval ou rain Laval"
+        )
 
-    async def test_the_bot_replies_without_the_model(self, test_db, monkeypatch):
+    def test_prompt_wording_follows_thinking(self):
+        from app.bots.bots_utils.tinyllm.bot_tools import Tool, tools_prompt
+
+        tools = [Tool("wx", "wx Montreal", "Forecast")]
+        assert "Send 1" in tools_prompt(tools)
+        assert "Tool 1: wx - Forecast" in tools_prompt(tools, thinking=True)
+        assert tools_prompt([]) == tools_prompt([], thinking=True) == ""
+
+    async def test_through_the_bot(self, test_db, monkeypatch, bots):
         from app.bots.api import BotContext
 
-        monkeypatch.setattr(
-            BotContext, "get_enabled_bots", lambda self: [{"name": "wx", "keywords": ["wx"]}]
-        )
+        monkeypatch.setattr(BotContext, "get_enabled_bots", lambda self: bots)
         request = BotTestRequest(text="ask weather in Paris", sender_name="Ada")
-        runtime = _FakeRuntime(state="downloading")
-        assert await _run(monkeypatch, runtime, request) == [
-            "🤖 @[Ada] For the weather, send: !wx Paris"
-        ]
-        assert runtime.asked == []
-        runtime = _FakeRuntime()
+        runtime = _FakeRuntime(answer="Tool 1.")
+        replies = await _run(monkeypatch, runtime, request)
+        assert replies == ["@[Ada] 🤖 The wx bot has that, send: !weather Paris"]
+        assert "1. Forecast" in runtime.asked[0][0][0]["content"]
+        # The model may answer by itself instead.
+        runtime = _FakeRuntime(answer="Warm air rises.")
+        assert await _run(monkeypatch, runtime, request) == ["@[Ada] Warm air rises."]
+        runtime = _FakeRuntime(answer="Tool 1.")
         await _run(monkeypatch, runtime, request, settings={"suggest_bots": False})
-        assert len(runtime.asked) == 1
+        assert "Tool 1" not in runtime.asked[0][0][0]["content"]
+
+    async def test_enabled_bots_carry_their_metadata(self, test_db):
+        from app.bots.engine import bot_engine
+        from app.repository.bots import BotRepository
+
+        code = (
+            "from remoteterm import bot\n"
+            "BOT_META = {'topics': {'tides': ['high water']}, 'takes_place': True}\n"
+            "@bot.on_keyword('tides')\n"
+            "async def h(ctx, msg):\n"
+            "    await ctx.reply(str(ctx.get_enabled_bots()[0]['topics']))\n"
+        )
+        record = await BotRepository.create(name="tides", code=code, enabled=True)
+        await bot_engine.reload_all()
+        try:
+            response = await bot_engine.test_run(record, BotTestRequest(text="!tides"))
+        finally:
+            bot_engine.bots.clear()
+        assert response.error is None and "high water" in response.replies[0]["text"]
 
 
 class TestSynonyms:

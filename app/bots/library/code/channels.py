@@ -14,7 +14,8 @@ BOT_META = {
         "table, so it costs nothing beyond the reply. Handy for telling a newcomer where the mesh "
         "talks."
     ),
-    "version": "1.2.1",
+    "version": "1.3.0",
+    "topics": False,
 }
 
 

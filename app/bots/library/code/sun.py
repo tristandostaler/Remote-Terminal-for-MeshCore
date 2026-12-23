@@ -21,7 +21,11 @@ BOT_META = {
         "node's timezone; the only network use is the optional place lookup. With coordinates "
         "filled in below it works entirely offline."
     ),
-    "version": "1.1.1",
+    "version": "1.2.0",
+    "topics": {
+        "sun": ["sunrise", "sunset", "lever du soleil", "lever de soleil"]
+        + ["coucher du soleil", "coucher de soleil"],
+    },
     "settings_schema": [
         {
             "key": "default_location",

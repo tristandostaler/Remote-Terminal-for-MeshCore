@@ -25,7 +25,8 @@ BOT_META = {
         "stages of the same propagation, not new routes, so they are collapsed into the longest "
         "observation. Good for comparing coverage after moving an antenna."
     ),
-    "version": "1.3.1",
+    "version": "1.4.0",
+    "topics": False,
     "cooldown_seconds": 30,
 }
 

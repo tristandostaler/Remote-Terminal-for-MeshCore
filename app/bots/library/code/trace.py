@@ -19,7 +19,8 @@ BOT_META = {
         "Every trace costs airtime on every hop, so it is worth keeping this one deliberate rather "
         "than casual."
     ),
-    "version": "1.2.1",
+    "version": "1.3.0",
+    "topics": False,
     "cooldown_seconds": 30,
     "settings_schema": [
         {

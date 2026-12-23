@@ -22,7 +22,9 @@ BOT_META = {
         "latitude/longitude bounding box set below. Quakes already announced are remembered across "
         "restarts, so nothing is repeated. Internet access required."
     ),
-    "version": "1.1.1",
+    "version": "1.2.0",
+    "takes_place": False,
+    "topics": {"quake": ["earthquake", "séisme", "tremblement de terre"]},
     "settings_schema": [
         {
             "key": "min_magnitude",

@@ -21,7 +21,9 @@ BOT_META = {
         "API key and the observer latitude/longitude in the settings below, plus internet access "
         "on this server."
     ),
-    "version": "1.1.1",
+    "version": "1.2.0",
+    "takes_place": False,
+    "topics": {"satpass": ["satellite pass", "iss", "space station", "station spatiale"]},
     "cooldown_seconds": 5,
     "settings_schema": [
         {

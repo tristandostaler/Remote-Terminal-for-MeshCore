@@ -30,7 +30,8 @@ BOT_META = {
         "email, callsign or mesh handle in Bots › Engine › Author contact; left blank, the reply "
         "asks people to DM this node. `!author` answers whatever the prefix. Enabled by default."
     ),
-    "version": "1.0.0",
+    "version": "1.1.0",
+    "topics": False,
     "enabled_by_default": True,
     "cooldown_seconds": 10,
     "settings_schema": [

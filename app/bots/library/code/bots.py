@@ -25,7 +25,8 @@ BOT_META = {
         "RemoteTerm introduction), lists the first keyword of every enabled command, and points at "
         "`help` and `source` / `author` when those are enabled. Enabled out of the box."
     ),
-    "version": "1.0.0",
+    "version": "1.1.0",
+    "topics": False,
     "enabled_by_default": True,
     "cooldown_seconds": 10,
     "settings_schema": [
