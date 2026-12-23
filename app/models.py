@@ -2495,6 +2495,27 @@ class BotUiTrigger(BaseModel):
     spec: str
 
 
+class LlmDownload(BaseModel):
+    """One model file the tinyllm bot has downloaded."""
+
+    folder: str
+    filename: str
+    name: str
+    size_bytes: int
+    # An unfinished download left behind by a restart or a network failure.
+    partial: bool = False
+    loaded: bool = False
+    # Being downloaded or loaded right now.
+    active: bool = False
+    # Enabled bots set to this model; it cannot be deleted while there are any.
+    used_by: list[str] = Field(default_factory=list)
+
+
+class LlmDownloads(BaseModel):
+    models: list[LlmDownload]
+    free_bytes: int | None = None
+
+
 class Bot(BaseModel):
     id: str
     name: str

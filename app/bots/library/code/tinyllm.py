@@ -106,6 +106,8 @@ _PART_RE = re.compile(r"^\(\d+/\d+\)\s*")
 # or the operator's custom text, which is never touched.
 PROMPT_MATCH_MODEL = "model"
 PROMPT_CUSTOM = "custom"
+# The Thinking setting: "off", or the most tokens to think for.
+THINKING_OFF = "off"
 
 BOT_META = {
     "key": "tinyllm",
@@ -120,7 +122,7 @@ BOT_META = {
         "`uv sync --extra llm` on the server. Small models are chatty and often wrong: treat "
         "answers as entertainment, not facts."
     ),
-    "version": "1.8.0",
+    "version": "1.9.0",
     "cooldown_seconds": 3,
     "per_user_cooldown_seconds": 20,
     "timeout_seconds": TIME_LIMIT_SECONDS,
@@ -156,6 +158,25 @@ BOT_META = {
             "default": "",
             "help": "GGUF file name in that repository, e.g. qwen2.5-0.5b-instruct-q4_k_m.gguf",
             "show_when": {"key": "model", "value": CUSTOM_MODEL},
+        },
+        {
+            "key": "thinking",
+            "label": "Thinking",
+            "type": "select",
+            "default": THINKING_OFF,
+            "options": [
+                {"value": THINKING_OFF, "label": "Off (fastest)"},
+                {"value": "128", "label": "Short (up to 128 tokens)"},
+                {"value": "256", "label": "Medium (up to 256 tokens)"},
+                {"value": "512", "label": "Long (up to 512 tokens)"},
+            ],
+            "show_when": {"key": "model", "value": "qwen3-0.6b"},
+            "help": (
+                "Let the model reason step by step before it answers. The reasoning is never "
+                "sent. It is slower, and it takes room from DM memory and reference notes: "
+                "raise the Context size with it. If the model is still thinking at this "
+                "length, or after 60% of the time it has, it answers without thinking."
+            ),
         },
         {
             "key": "_prompt",
@@ -693,6 +714,13 @@ def _number(ctx, key, default, low, high):
     return min(high, max(low, value))
 
 
+def thinking_tokens(ctx, spec):
+    """How many tokens the model may think for before answering; 0 is not at all."""
+    if not spec.can_think or ctx.settings.get("thinking", THINKING_OFF) == THINKING_OFF:
+        return 0
+    return int(_number(ctx, "thinking", 0, 0, 512))
+
+
 def is_keywordless(ctx, msg):
     """Does this DM's sender need no keyword (listed under KEYWORDLESS_SETTING)?"""
     return bool(msg.is_dm and contact_listed(ctx.settings.get(KEYWORDLESS_SETTING), msg.sender_key))
@@ -763,13 +791,15 @@ async def ask(ctx, msg):
     session = msg.sender_key if (msg.is_dm and msg.sender_key) else None
     history_limit = int(_number(ctx, "history_messages", 10, 0, 20))
     max_tokens = int(_number(ctx, "max_tokens", 40, 16, 160))
+    # Never more than half the context, so the question always has room.
+    think = min(thinking_tokens(ctx, spec), n_ctx // 2)
     prompt = system_prompt_for(ctx.settings, spec, prompt_values(msg.sender_name, max_tokens))
     # What the context has room for once the prompt, question and answer are in.
     free_chars = (
         n_ctx * CHARS_PER_TOKEN
         - len(prompt)
         - len(question)
-        - max_tokens * CHARS_PER_TOKEN
+        - (max_tokens + think) * CHARS_PER_TOKEN
         - TEMPLATE_OVERHEAD_CHARS
     )
     use_docs = bool(ctx.settings.get("use_docs", True))
@@ -855,6 +885,7 @@ async def ask(ctx, msg):
                 run_budget(ctx) - (time.monotonic() - started),
             ),
             grace_seconds=stuck_grace(ctx),
+            thinking_tokens=think,
         )
 
     # Budgeting is an estimate; if the prompt still overflows the context, drop

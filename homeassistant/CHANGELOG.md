@@ -3,6 +3,11 @@
 Only what changed in each Home Assistant version. The full project history is in the
 [main changelog](https://github.com/tristandostaler/Remote-Terminal-for-MeshCore/blob/main/CHANGELOG.md).
 
+## 1.45.0
+
+- **Three more models for the tinyllm bot** (Bots → tinyllm → Settings): **LFM2.5 350M**, a newer and very light model; **Luth LFM2 700M**, trained further on French; and **Qwen3 0.6B**, the newer generation of the default model. Qwen3 can think step by step before it answers: turn on **Thinking**, under the model, if you accept slower answers. All three need less memory than the default Qwen2.5 0.5B.
+- **Delete downloaded models you no longer use.** **Downloaded models**, at the end of the tinyllm bot's settings, lists every model on the disk with its size. The one the bot uses is kept; save another model first to delete it.
+
 ## 1.44.0
 
 - **Install and update from GitHub.** Add `https://github.com/tristandostaler/Remote-Terminal-for-MeshCore` under **Settings → Apps → App store → ⋮ → Repositories** and Home Assistant offers every new version by itself; no more pulling the code by hand. If RemoteTerm is already installed from the local apps folder, the version from GitHub is a separate app: see "Moving from a local install" in the documentation to bring your data over.

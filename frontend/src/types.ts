@@ -1879,6 +1879,26 @@ export interface BotEngineSettings {
   author_contact: string;
 }
 
+/** One model file the tinyllm bot has downloaded to the server. */
+export interface LlmDownload {
+  folder: string;
+  filename: string;
+  name: string;
+  size_bytes: number;
+  /** An unfinished download left behind. */
+  partial: boolean;
+  loaded: boolean;
+  /** Being downloaded or loaded right now. */
+  active: boolean;
+  /** Enabled bots set to this model; it cannot be deleted while there are any. */
+  used_by: string[];
+}
+
+export interface LlmDownloads {
+  models: LlmDownload[];
+  free_bytes: number | null;
+}
+
 export interface BotEngineStatus {
   settings: BotEngineSettings;
   disabled_until_restart: boolean;

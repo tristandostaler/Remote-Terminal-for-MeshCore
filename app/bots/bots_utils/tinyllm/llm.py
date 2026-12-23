@@ -42,6 +42,7 @@ import json
 import logging
 import os
 import platform
+import re
 import select
 import shutil
 import subprocess
@@ -155,6 +156,10 @@ class ModelSpec:
     # Too slow for a Pi or other ARM board: the dropdown only offers it on an
     # x86 server (:func:`model_options`). A bot already set to it keeps working.
     x86_only: bool = False
+    # A reasoning model that thinks before answering unless told not to. Off by
+    # default (Qwen3's off switch goes with each request), since thinking takes
+    # longer than the answer; the bot's Thinking setting turns it on.
+    can_think: bool = False
 
     @property
     def url(self) -> str:
@@ -279,6 +284,20 @@ CATALOG: tuple[ModelSpec, ...] = (
         system_prompt=TINY_PROMPT,
     ),
     ModelSpec(
+        key="lfm2.5-350m",
+        name="LFM2.5 350M",
+        repo="LiquidAI/LFM2.5-350M-GGUF",
+        filename="LFM2.5-350M-Q4_K_M.gguf",
+        params="354M",
+        quant="Q4_K_M",
+        download_mb=229,
+        ram_mb=350,
+        speed="very fast (~35 tok/s Pi 5, 90 tok/s x86)",
+        quality="Basic: follows instructions well, weak on facts",
+        notes="The 2026 successor to LFM2 350M, at the same size. Multilingual.",
+        system_prompt=TINY_PROMPT,
+    ),
+    ModelSpec(
         key="smollm2-360m",
         name="SmolLM2 360M",
         repo="HuggingFaceTB/SmolLM2-360M-Instruct-GGUF",
@@ -305,6 +324,38 @@ CATALOG: tuple[ModelSpec, ...] = (
         quality="Fair: quick, sensible short answers",
         notes="Liquid AI's edge model, built to run fast on phone and Pi CPUs. Multilingual.",
         system_prompt=SMALL_PROMPT,
+    ),
+    ModelSpec(
+        key="luth-lfm2-700m",
+        name="Luth LFM2 700M (French)",
+        repo="mradermacher/Luth-LFM2-700M-GGUF",
+        filename="Luth-LFM2-700M.Q4_K_M.gguf",
+        params="742M",
+        quant="Q4_K_M",
+        download_mb=469,
+        ram_mb=600,
+        speed="fast (~20 tok/s Pi 5, 60 tok/s x86)",
+        quality="Fair: LFM2 700M trained further on French",
+        notes="Pick this one when people mostly write in French; it still answers in English.",
+        system_prompt=SMALL_PROMPT,
+    ),
+    ModelSpec(
+        key="qwen3-0.6b",
+        name="Qwen3 0.6B",
+        repo="unsloth/Qwen3-0.6B-GGUF",
+        filename="Qwen3-0.6B-Q4_K_M.gguf",
+        params="600M",
+        quant="Q4_K_M",
+        download_mb=397,
+        ram_mb=600,
+        speed="good (~15 tok/s Pi 5, 50 tok/s x86)",
+        quality="Fair: the newer generation of the default model",
+        notes=(
+            "Multilingual. Can think step by step before answering: slower, off unless "
+            "you turn on Thinking below."
+        ),
+        system_prompt=SMALL_PROMPT,
+        can_think=True,
     ),
     ModelSpec(
         key="qwen2.5-0.5b",
@@ -544,6 +595,16 @@ def resolve_spec(settings: dict[str, Any]) -> ModelSpec:
     )
 
 
+def configured_file(settings: dict[str, Any]) -> tuple[str, str] | None:
+    """The (folder, file name) a bot's settings select, as :meth:`LlmRuntime.downloads`
+    names them; None when they select no usable model."""
+    try:
+        spec = resolve_spec(settings)
+    except ValueError:
+        return None
+    return spec.repo.replace("/", "__"), spec.filename
+
+
 def _plain_reason(exc: BaseException) -> str:
     """A short, non-technical reason for an unexpected failure, for anyone.
 
@@ -766,6 +827,7 @@ class _ModelProcess:
         temperature: float,
         deadline: float,
         grace: float = ANSWER_GRACE_SECONDS,
+        thinking_tokens: int = 0,
     ) -> dict[str, Any]:
         return self._request(
             {
@@ -774,6 +836,7 @@ class _ModelProcess:
                 "max_tokens": max_tokens,
                 "temperature": temperature,
                 "deadline": deadline,
+                "thinking_tokens": thinking_tokens,
             },
             deadline + grace,
         )
@@ -806,6 +869,25 @@ class _ModelProcess:
             if self._proc.stdout:
                 self._proc.stdout.close()
         self._log.close()
+
+
+# The most of the answer's time thinking may take: past it, the model is asked
+# again with thinking off, so a slow host still answers.
+THINKING_TIME_SHARE = 0.6
+# Qwen3 still writes an empty <think></think> block with thinking off; these are
+# the tokens it takes, so it does not come out of the answer's length.
+_EMPTY_THINK_TOKENS = 4
+
+
+def without_thinking(messages: list[dict[str, str]]) -> list[dict[str, str]]:
+    """``messages`` with Qwen3's ``/no_think`` switch on the last one."""
+    *earlier, last = messages
+    return [*earlier, {**last, "content": f"{last['content']} /no_think"}]
+
+
+def strip_thinking(text: str) -> str:
+    """``text`` without its ``<think>`` blocks, one cut short included."""
+    return re.sub(r"<think>.*?(?:</think>|\Z)", "", text, flags=re.DOTALL).strip()
 
 
 class LlmRuntime:
@@ -1018,11 +1100,81 @@ class LlmRuntime:
             return "installing llama-cpp-python failed; see .install.log in the model folder"
         return INSTALL_HINT
 
+    def _model_path(self, spec: ModelSpec) -> Path:
+        return self.model_dir / spec.repo.replace("/", "__") / spec.filename
+
+    def downloads(self) -> list[dict[str, Any]]:
+        """The model files on disk, largest first, unfinished downloads included.
+
+        ``active`` is the file being downloaded or loaded right now; ``loaded``
+        the one in memory. Neither says whether a bot is set to use it.
+        """
+        with self._state_lock:
+            current = self._model_path(self._spec) if self._spec else None
+            preparing = self._state in ("downloading", "loading")
+            loaded = self._state == "ready"
+        names = {self._model_path(spec): spec.name for spec in CATALOG}
+        found = []
+        for path in self.model_dir.glob("*/*"):
+            partial = path.name.endswith(".gguf.part")
+            if not (partial or path.name.endswith(".gguf")):
+                continue
+            model = path.with_name(path.name.removesuffix(".part"))
+            try:
+                size = path.stat().st_size
+            except OSError:  # finished or removed meanwhile
+                continue
+            found.append(
+                {
+                    "folder": path.parent.name,
+                    "filename": path.name,
+                    "name": names.get(model, model.name.removesuffix(".gguf")),
+                    "size_bytes": size,
+                    "partial": partial,
+                    "loaded": loaded and path == current,
+                    "active": preparing and model == current,
+                }
+            )
+        return sorted(found, key=lambda item: -item["size_bytes"])
+
+    def delete_download(self, folder: str, filename: str) -> int:
+        """Delete one file listed by :meth:`downloads`; the bytes freed.
+
+        A loaded model is unloaded first: its process maps the file, and the
+        disk space only comes back once nothing holds it. Raises
+        ``FileNotFoundError`` when it is not a downloaded model and
+        :class:`LlmBusyError` while it is being prepared or is answering.
+        """
+        if not self._generate_lock.acquire(timeout=1.0):
+            raise LlmBusyError("the model is answering a question; try again in a moment")
+        try:
+            # Only what the listing found can be deleted, so a crafted name
+            # cannot reach outside the model folder.
+            item = next(
+                (d for d in self.downloads() if (d["folder"], d["filename"]) == (folder, filename)),
+                None,
+            )
+            if item is None:
+                raise FileNotFoundError(filename)
+            if item["active"]:
+                raise LlmBusyError("this model is being downloaded or loaded right now")
+            if item["loaded"]:
+                self._stop_process()
+                self._set(state="idle", unloaded=True)
+            path = self.model_dir / folder / filename
+            path.unlink()
+            with contextlib.suppress(OSError):  # other files are still in there
+                path.parent.rmdir()
+        finally:
+            self._generate_lock.release()
+        logger.info("tinyllm bot: deleted %s (%d MB)", filename, item["size_bytes"] >> 20)
+        return int(item["size_bytes"])
+
     def _download(self, spec: ModelSpec) -> Path:
         import httpx
 
-        target_dir = self.model_dir / spec.repo.replace("/", "__")
-        target = target_dir / spec.filename
+        target = self._model_path(spec)
+        target_dir = target.parent
         if target.exists() and target.stat().st_size > 0:
             self._set(done_bytes=target.stat().st_size, total_bytes=target.stat().st_size)
             return target
@@ -1106,6 +1258,7 @@ class LlmRuntime:
         temperature: float,
         deadline_seconds: float,
         grace_seconds: float = ANSWER_GRACE_SECONDS,
+        thinking_tokens: int = 0,
     ) -> str:
         """Answer ``messages`` (blocking). Stops at ``deadline_seconds``, prompt
         reading included; a model process still silent ``grace_seconds`` after
@@ -1113,12 +1266,22 @@ class LlmRuntime:
         (a bot's Time limit) keeps deadline plus grace inside it.
 
         Tokens are streamed in the model process so a slow host still returns
-        what it produced in time rather than nothing. Raises
+        what it produced in time rather than nothing.
+
+        ``thinking_tokens`` lets a ``can_think`` model reason for up to that many
+        tokens first (0: no thinking; other models ignore it). The thoughts are
+        never returned, and a model still thinking at that cap, or past
+        THINKING_TIME_SHARE of the time, answers without them. Raises
         :class:`LlmBusyError` when another answer is in progress,
         :class:`LlmPromptTooLongError` for a prompt over the context window,
         :class:`LlmWorkerDiedError` when the model process died (out of memory,
         typically), and ``RuntimeError`` when no model is ready.
         """
+        if not self._can_think():
+            thinking_tokens = 0
+        elif thinking_tokens <= 0:
+            messages = without_thinking(messages)
+            max_tokens += _EMPTY_THINK_TOKENS
         reply = self._call(
             lambda proc: proc.generate(
                 messages,
@@ -1126,10 +1289,11 @@ class LlmRuntime:
                 temperature=temperature,
                 deadline=deadline_seconds,
                 grace=grace_seconds,
+                thinking_tokens=thinking_tokens,
             ),
             final=True,
         )
-        return str(reply.get("text", "")).strip()
+        return strip_thinking(str(reply.get("text", "")))
 
     def choose(
         self,
@@ -1147,6 +1311,8 @@ class LlmRuntime:
         idle-0 model (the answer that follows needs it). Raises like
         :meth:`generate`.
         """
+        if self._can_think():
+            messages = without_thinking(messages)
         reply = self._call(
             lambda proc: proc.choose(
                 messages, choices, deadline=deadline_seconds, grace=grace_seconds
@@ -1154,6 +1320,9 @@ class LlmRuntime:
             final=False,
         )
         return str(reply.get("text", "")).strip()
+
+    def _can_think(self) -> bool:
+        return self._spec is not None and self._spec.can_think
 
     def _call(self, send: Any, *, final: bool) -> dict[str, Any]:
         """One request to the model process, serialized; a dead process is
@@ -1201,17 +1370,41 @@ llm_runtime = LlmRuntime()
 # -- the model process -------------------------------------------------------
 
 
+def _think_then_answer(llm: Any, request: dict[str, Any]) -> str:
+    """An answer the model reasoned about first, or, when the reasoning takes too
+    many tokens or too long, a direct one in the time that is left."""
+    started = time.monotonic()
+    answer = strip_thinking(_stream_answer(llm, request))
+    if answer:
+        return answer
+    left = request["deadline"] - (time.monotonic() - started)
+    return _stream_answer(
+        llm,
+        {
+            **request,
+            "messages": without_thinking(request["messages"]),
+            "max_tokens": request["max_tokens"] + _EMPTY_THINK_TOKENS,
+            "deadline": left,
+            "thinking_tokens": 0,
+        },
+    )
+
+
 def _stream_answer(llm: Any, request: dict[str, Any]) -> str:
     """Stream the answer, stopping at ``deadline`` (counted from the request,
-    prompt reading included)."""
+    prompt reading included). With ``thinking_tokens``, reasoning has its own
+    limits and does not count toward ``max_tokens``."""
     started = time.monotonic()
     pieces: list[str] = []
+    thinking_tokens = request.get("thinking_tokens", 0)
+    thinking = thinking_tokens > 0
+    answer_tokens = 0
     try:
         # llama-cpp-python checks the prompt length on the first read; other
         # versions may do it on the call itself, so both sit inside the try.
         stream = llm.create_chat_completion(
             messages=request["messages"],
-            max_tokens=request["max_tokens"],
+            max_tokens=request["max_tokens"] + thinking_tokens,
             temperature=request["temperature"],
             repeat_penalty=1.1,
             stream=True,
@@ -1220,8 +1413,20 @@ def _stream_answer(llm: Any, request: dict[str, Any]) -> str:
             delta = chunk["choices"][0].get("delta", {}).get("content")
             if delta:
                 pieces.append(delta)
-            if time.monotonic() - started > request["deadline"]:
+            elapsed = time.monotonic() - started
+            if elapsed > request["deadline"]:
                 break
+            if thinking:
+                if "</think>" in "".join(pieces[-8:]):
+                    thinking = False
+                elif len(pieces) >= thinking_tokens or (
+                    elapsed > request["deadline"] * THINKING_TIME_SHARE
+                ):
+                    break
+            elif thinking_tokens and delta:
+                answer_tokens += 1
+                if answer_tokens >= request["max_tokens"]:
+                    break
     except ValueError as exc:
         if "context window" in str(exc):
             raise LlmPromptTooLongError(str(exc)) from exc
@@ -1282,7 +1487,8 @@ def _worker_main() -> int:
             elif request["cmd"] == "generate":
                 if llm is None:
                     raise RuntimeError("model is not loaded")
-                reply = {"ok": True, "text": _stream_answer(llm, request)}
+                answer = _think_then_answer if request.get("thinking_tokens") else _stream_answer
+                reply = {"ok": True, "text": answer(llm, request)}
             elif request["cmd"] == "choose":
                 if llm is None:
                     raise RuntimeError("model is not loaded")

@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import hashlib
 import hmac
 import logging
 import secrets
+import shutil
 import time
 from datetime import datetime
 from typing import Any
@@ -14,6 +16,7 @@ from urllib.parse import parse_qs
 
 from fastapi import APIRouter, Header, HTTPException, Query, Request, Response
 
+from app.bots.bots_utils.tinyllm.llm import LlmBusyError, configured_file, llm_runtime
 from app.bots.cron import parse_cron, validate_cron
 from app.bots.engine import bot_engine
 from app.bots.library import UNDELETABLE_BUILTINS, get_library_entry, list_library
@@ -35,6 +38,8 @@ from app.models import (
     BotTestRequest,
     BotTestResponse,
     BotUpdateRequest,
+    LlmDownload,
+    LlmDownloads,
 )
 from app.repository.bots import (
     BotEngineSettingsRepository,
@@ -243,6 +248,51 @@ async def get_runs(
     bot_id: str | None = None, limit: int = Query(default=50, ge=1, le=200)
 ) -> list[BotRun]:
     return await BotRunRepository.recent(bot_id=bot_id, limit=limit)
+
+
+async def _llm_downloads() -> list[LlmDownload]:
+    """The tinyllm bot's model files, each with the enabled bots set to use it."""
+    used_by: dict[tuple[str, str], list[str]] = {}
+    for bot in await BotRepository.get_all():
+        # A copy of the bot under another name uses the same runtime.
+        if bot.enabled and (bot.builtin_key == "tinyllm" or "llm_runtime" in bot.code):
+            file = configured_file(bot.settings)
+            if file is not None:
+                used_by.setdefault(file, []).append(bot.name)
+    return [
+        LlmDownload(**item, used_by=used_by.get((item["folder"], item["filename"]), []))
+        for item in await asyncio.to_thread(llm_runtime.downloads)
+    ]
+
+
+@router.get("/llm/models", response_model=LlmDownloads)
+async def list_llm_models() -> LlmDownloads:
+    """Model files the tinyllm bot has downloaded to this server, with their sizes."""
+    models = await _llm_downloads()
+    try:
+        free = shutil.disk_usage(llm_runtime.model_dir).free
+    except OSError:  # nothing downloaded yet: no folder
+        free = None
+    return LlmDownloads(models=models, free_bytes=free)
+
+
+@router.delete("/llm/models/{folder}/{filename}")
+async def delete_llm_model(folder: str, filename: str) -> dict[str, Any]:
+    """Delete one downloaded model file. Refused while an enabled bot is set to it."""
+    for item in await _llm_downloads():
+        if (item.folder, item.filename) == (folder, filename) and item.used_by:
+            raise HTTPException(
+                status_code=409,
+                detail=f"{item.name} is used by {', '.join(item.used_by)}: "
+                "pick another model or disable the bot first",
+            )
+    try:
+        freed = await asyncio.to_thread(llm_runtime.delete_download, folder, filename)
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail="Model file not found") from exc
+    except LlmBusyError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    return {"status": "ok", "freed_bytes": freed}
 
 
 # Registered before POST /{bot_id}/test — with the parameterized route first,

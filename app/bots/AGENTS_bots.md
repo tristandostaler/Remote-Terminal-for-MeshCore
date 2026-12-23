@@ -106,7 +106,10 @@ operators).
   generated from (label + per-option `description` with download size and RAM;
   the editor shows the chosen option's `description` under any `select`;
   `ModelSpec.x86_only` models are left out of the dropdown unless
-  `platform.machine()` is x86, though a bot already set to one still resolves), and
+  `platform.machine()` is x86, though a bot already set to one still resolves;
+  `ModelSpec.can_think` models get Qwen3's `/no_think` switch unless the bot's
+  `thinking` setting gives them a token budget; the worker drops the thoughts and
+  re-asks without thinking when the budget or 60% of the time runs out), and
   the process-wide `llm_runtime` singleton — bot code is re-exec'd on every
   settings save, so a model held in the bot's namespace would be reloaded each
   time. Download + load always run in a background thread (a first download
@@ -288,6 +291,8 @@ admin users, author contact). Repository: `app/repository/bots.py`.
 
 `/api/bots` CRUD + `/library`, `/engine` (GET/PATCH),
 `/engine/disable-until-restart`, `/logs`, `/stats?window=`, `/runs`,
+`GET /llm/models` + `DELETE /llm/models/{folder}/{filename}` (the tinyllm bot's
+model files; 409 while an enabled bot is set to one or it is being prepared),
 `/{id}/test` (sandboxed run), `/{id}/reset`, `/schedules/*`, `/feeds/*`, and
 `POST /api/hooks/{slug}` for `@bot.on_webhook` (gated on the bot's
 `webhook_token` setting). Route-order gotcha: fixed paths that share the

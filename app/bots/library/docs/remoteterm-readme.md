@@ -371,8 +371,11 @@ server: no Ollama, no cloud API, no GPU. It ships disabled.
    | SmolLM2 135M | 145 MB | ~210 MB | Toy, very fast |
    | Gemma 3 270M | 292 MB | ~450 MB | Short friendly chat |
    | LFM2 350M | 229 MB | ~350 MB | Very fast; better than its size |
+   | LFM2.5 350M | 229 MB | ~350 MB | Newer LFM2 350M; follows instructions well |
    | SmolLM2 360M | 386 MB | ~550 MB | Decent small talk |
    | LFM2 700M | 469 MB | ~600 MB | Quick, sensible short answers |
+   | Luth LFM2 700M | 469 MB | ~600 MB | LFM2 700M trained further on French |
+   | Qwen3 0.6B | 397 MB | ~600 MB | Newer generation of the default; can think first |
    | Qwen2.5 0.5B (default) | 491 MB | ~650 MB | Best of the tiny tier |
    | TinyLlama 1.1B Chat | 669 MB | ~800 MB | Chatty, often wrong |
    | Qwen2.5 0.5B (Q8) | 676 MB | ~850 MB | The default, slightly sharper |
@@ -389,6 +392,16 @@ server: no Ollama, no cloud API, no GPU. It ships disabled.
    The three x86-only models are not offered on a Pi or other ARM server.
 
    A Custom option takes any GGUF chat model from Hugging Face.
+
+   Qwen3 0.6B can reason step by step before it answers. Thinking (shown
+   when that model is selected, off by default) sets for how long; the
+   reasoning is never sent. It is slower, and if it runs too long the bot
+   answers without it. Raise the context size along with it.
+
+   Downloaded models stay on the server's disk after you switch. Downloaded
+   models, at the end of the bot's settings, lists them with their sizes and
+   deletes the ones you no longer use. The model an enabled bot is set to is
+   kept: save another one first.
 
    Each model comes with its own system prompt, sized to what it can
    follow (the smallest ones get a single plain instruction: told more, they

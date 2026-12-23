@@ -25,6 +25,7 @@ import {
 } from '../../utils/botScope';
 import { cn } from '@/lib/utils';
 import { BotTriggerChips } from './BotsView';
+import { LlmModelFiles } from './LlmModelFiles';
 
 const BotCodeEditor = lazy(() =>
   import('../BotCodeEditor').then((m) => ({ default: m.BotCodeEditor }))
@@ -1326,6 +1327,7 @@ export function BotEditor({ botId, channels, contacts, onBack, onDeleted }: BotE
                   })}
                 </div>
               )}
+              {bot.builtin_key === 'tinyllm' && <LlmModelFiles savedBot={bot} />}
             </div>
           </div>
         </div>

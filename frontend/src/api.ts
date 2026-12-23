@@ -20,6 +20,7 @@ import type {
   FanoutConfig,
   HealthStatus,
   MaintenanceResult,
+  LlmDownloads,
   Message,
   MessagesAroundResponse,
   RawPacket,
@@ -1018,6 +1019,12 @@ export const api = {
     ),
   getBotStats: (window: '1h' | '24h' | '7d') => fetchJson<BotStats>(`/bots/stats?window=${window}`),
   getBotLogs: (limit = 200) => fetchJson<BotLogEntry[]>(`/bots/logs?limit=${limit}`),
+  getLlmModels: () => fetchJson<LlmDownloads>('/bots/llm/models'),
+  deleteLlmModel: (folder: string, filename: string) =>
+    fetchJson<{ status: string; freed_bytes: number }>(
+      `/bots/llm/models/${encodeURIComponent(folder)}/${encodeURIComponent(filename)}`,
+      { method: 'DELETE' }
+    ),
   getBotEngine: () => fetchJson<BotEngineStatus>('/bots/engine'),
   updateBotEngine: (body: Partial<BotEngineSettings>) =>
     fetchJson<BotEngineStatus>('/bots/engine', { method: 'PATCH', body: JSON.stringify(body) }),

@@ -497,6 +497,185 @@ class TestModelProcess:
             runtime._generate_lock.release()
 
 
+class TestThinking:
+    """Qwen3 reasons before answering unless told not to."""
+
+    @staticmethod
+    def _record(monkeypatch, runtime, reply):
+        sent = []
+
+        class Proc:
+            pid = 1
+
+            def generate(self, messages, **kwargs):
+                sent.append((messages, kwargs["max_tokens"]))
+                return {"ok": True, "text": reply}
+
+            def choose(self, messages, choices, **kwargs):
+                sent.append((messages, None))
+                return {"ok": True, "text": choices[0]}
+
+        monkeypatch.setattr(runtime, "_proc", Proc())
+        monkeypatch.setattr(runtime, "_state", "ready")
+        return sent
+
+    def test_qwen3_is_told_not_to_think(self, tmp_path, monkeypatch):
+        runtime = llm.LlmRuntime(model_dir=tmp_path)
+        sent = self._record(monkeypatch, runtime, "<think>\n\n</think>\n\nParis.")
+        runtime._spec = llm.CATALOG_BY_KEY["qwen3-0.6b"]
+        asked = [{"role": "system", "content": "s"}, {"role": "user", "content": "hi"}]
+        answer = runtime.generate(asked, max_tokens=16, temperature=0, deadline_seconds=2)
+        runtime.choose(asked, ("yes", "no"), 2)
+        assert answer == "Paris."
+        for messages, _ in sent:
+            assert [m["content"] for m in messages] == ["s", "hi /no_think"]
+        # The empty block does not shorten the answer; the caller's list is untouched.
+        assert sent[0][1] > 16 and asked[-1]["content"] == "hi"
+
+    def test_other_models_get_the_question_as_is(self, tmp_path, monkeypatch):
+        runtime = llm.LlmRuntime(model_dir=tmp_path)
+        sent = self._record(monkeypatch, runtime, "Paris.")
+        runtime._spec = llm.CATALOG_BY_KEY["qwen2.5-0.5b"]
+        asked = [{"role": "user", "content": "hi"}]
+        runtime.generate(asked, max_tokens=16, temperature=0, deadline_seconds=2)
+        assert sent == [(asked, 16)]
+
+    @staticmethod
+    def _think(replies, **request):
+        """The worker's answer, and the requests it made, from scripted streams."""
+        calls = []
+
+        class Model:
+            def create_chat_completion(self, messages, max_tokens, **kwargs):
+                calls.append((messages[-1]["content"], max_tokens))
+                for word in replies[len(calls) - 1]:
+                    time.sleep(request.get("pace", 0))
+                    yield {"choices": [{"delta": {"content": word}}]}
+
+        base = {
+            "messages": [{"role": "user", "content": "hi"}],
+            "max_tokens": 3,
+            "temperature": 0,
+            "deadline": 5,
+            "thinking_tokens": 10,
+        }
+        return llm._think_then_answer(Model(), {**base, **request}), calls
+
+    def test_thoughts_are_dropped_and_do_not_shorten_the_answer(self):
+        words = ["<think>", "hm ", "ok", "</think>", "a ", "b ", "c ", "d "]
+        answer, calls = self._think([words])
+        assert answer == "a b c" and calls == [("hi", 13)]
+
+    def test_thinking_too_much_or_too_long_falls_back_to_a_direct_answer(self):
+        endless = ["<think>"] + ["hm "] * 50
+        direct = ["<think>", "</think>", "Yes."]
+        for limits in ({}, {"pace": 0.05, "deadline": 0.5, "thinking_tokens": 40}):
+            answer, calls = self._think([endless, direct], **limits)
+            assert llm.strip_thinking(answer) == "Yes."
+            assert calls[1][0] == "hi /no_think"
+
+    async def test_the_bot_setting(self, test_db, monkeypatch):
+        async def tokens(**settings):
+            runtime = _FakeRuntime()
+            await _run(monkeypatch, runtime, BotTestRequest(text="ask hi"), settings=settings)
+            return runtime.asked[0][1]["thinking_tokens"]
+
+        assert await tokens(model="qwen3-0.6b") == 0
+        assert await tokens(model="qwen3-0.6b", thinking="128") == 128
+        # Never more than half the context, and only for a model that can think.
+        assert await tokens(model="qwen3-0.6b", thinking="512") == 256
+        assert await tokens(model="qwen3-0.6b", thinking="512", context_tokens="1024") == 512
+        assert await tokens(model="qwen2.5-0.5b", thinking="256") == 0
+
+    def test_strip_thinking(self):
+        assert llm.strip_thinking("<think>hm</think> Yes.") == "Yes."
+        assert llm.strip_thinking("<think>cut short by the dead") == ""
+        assert llm.strip_thinking("5 < 6, I think") == "5 < 6, I think"
+
+
+class TestDownloads:
+    """Model files stay on disk after a switch; the operator can delete them."""
+
+    def _files(self, runtime):
+        return {(d["folder"], d["filename"]) for d in runtime.downloads()}
+
+    def test_lists_models_and_leftovers_only(self, tmp_path):
+        runtime = llm.LlmRuntime(model_dir=tmp_path / "none")
+        assert runtime.downloads() == []
+        runtime = llm.LlmRuntime(model_dir=tmp_path)
+        spec = llm.CATALOG_BY_KEY["lfm2.5-350m"]
+        path = runtime._model_path(spec)
+        path.parent.mkdir()
+        path.write_bytes(b"x" * 10)
+        (path.parent / "other.gguf.part").write_bytes(b"x")
+        (path.parent / "notes.txt").write_text("keep")
+        (tmp_path / ".worker.log").write_text("log")
+        model, leftover = runtime.downloads()
+        assert (model["name"], model["size_bytes"], model["partial"]) == (spec.name, 10, False)
+        assert leftover["filename"] == "other.gguf.part" and leftover["partial"]
+
+    def test_deleting_the_loaded_model_unloads_it(self, tmp_path, fake_llama):
+        runtime = _runtime(tmp_path, fake_llama)
+        _load(runtime)
+        assert runtime.downloads()[0]["loaded"]
+        assert runtime.delete_download("test__tiny", "tiny.gguf") == 4
+        assert runtime.status()["worker_pid"] is None and runtime.status()["unloaded"]
+        assert not (tmp_path / "models" / "test__tiny").exists()
+
+    def test_refuses_while_preparing_or_answering(self, tmp_path, fake_llama):
+        runtime = _runtime(tmp_path, fake_llama)
+        runtime._spec, runtime._state = _spec(), "downloading"
+        with pytest.raises(llm.LlmBusyError):
+            runtime.delete_download("test__tiny", "tiny.gguf")
+        runtime._state = "idle"
+        with runtime._generate_lock, pytest.raises(llm.LlmBusyError):
+            runtime.delete_download("test__tiny", "tiny.gguf")
+        assert self._files(runtime) == {("test__tiny", "tiny.gguf")}
+
+    def test_only_listed_files_can_be_deleted(self, tmp_path, fake_llama):
+        runtime = _runtime(tmp_path, fake_llama)
+        (tmp_path / "secret.gguf").write_bytes(b"x")
+        for folder, name in (("..", "secret.gguf"), ("test__tiny", "../../secret.gguf")):
+            with pytest.raises(FileNotFoundError):
+                runtime.delete_download(folder, name)
+        assert (tmp_path / "secret.gguf").exists()
+
+    async def test_api_keeps_the_model_an_enabled_bot_uses(
+        self, test_db, client, tmp_path, monkeypatch
+    ):
+        from app.models import Bot
+        from app.repository.bots import BotRepository
+        from app.routers import bots as router
+
+        runtime = llm.LlmRuntime(model_dir=tmp_path)
+        monkeypatch.setattr(router, "llm_runtime", runtime)
+        for key in ("qwen2.5-0.5b", "qwen3-0.6b"):
+            path = runtime._model_path(llm.CATALOG_BY_KEY[key])
+            path.parent.mkdir(exist_ok=True)
+            path.write_bytes(b"gguf")
+        bot = Bot(id="b", name="tinyllm", builtin_key="tinyllm", enabled=True)
+        bot.settings = {"model": "qwen3-0.6b"}
+
+        async def get_all():
+            return [bot]
+
+        monkeypatch.setattr(BotRepository, "get_all", staticmethod(get_all))
+        listing = (await client.get("/api/bots/llm/models")).json()
+        assert listing["free_bytes"] > 0
+        models = {m["name"]: m for m in listing["models"]}
+        assert models["Qwen3 0.6B"]["used_by"] == ["tinyllm"]
+        assert models["Qwen2.5 0.5B"]["used_by"] == []
+
+        def url(name):
+            return f"/api/bots/llm/models/{models[name]['folder']}/{models[name]['filename']}"
+
+        assert (await client.delete(url("Qwen3 0.6B"))).status_code == 409
+        assert (await client.delete(url("Qwen2.5 0.5B"))).json()["freed_bytes"] == 4
+        assert (await client.delete(url("Qwen2.5 0.5B"))).status_code == 404
+        bot.enabled = False
+        assert (await client.delete(url("Qwen3 0.6B"))).status_code == 200
+
+
 class TestIdleUnload:
     """The model only holds memory while someone is talking to the bot."""
 
@@ -940,7 +1119,13 @@ class TestPromptPlaceholders:
 
     def test_the_bigger_models_get_context_and_the_tiny_ones_do_not(self):
         small = [k for k, s in llm.CATALOG_BY_KEY.items() if s.system_prompt == llm.TINY_PROMPT]
-        assert set(small) == {"smollm2-135m-q4", "smollm2-135m", "smollm2-360m", "lfm2-350m"}
+        assert set(small) == {
+            "smollm2-135m-q4",
+            "smollm2-135m",
+            "smollm2-360m",
+            "lfm2-350m",
+            "lfm2.5-350m",
+        }
         for key in ("qwen2.5-0.5b", "llama3.2-1b", "qwen2.5-1.5b", "gemma3-1b", "qwen2.5-3b"):
             prompt = llm.CATALOG_BY_KEY[key].system_prompt
             assert "{radio_name}" in prompt and "MeshCore" in prompt, key
