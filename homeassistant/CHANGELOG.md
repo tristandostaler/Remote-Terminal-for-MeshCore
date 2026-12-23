@@ -3,9 +3,13 @@
 Only what changed in each Home Assistant version. The full project history is in the
 [main changelog](https://github.com/tristandostaler/Remote-Terminal-for-MeshCore/blob/main/CHANGELOG.md).
 
-## 1.46.0
+## 1.46.1
 
 - **The tinyllm bot can point to your other bots.** `ask weather in Montreal` now replies `send: wx Montreal` instead of making up a forecast. The AI model decides: `ask how does weather work` still gets its own answer. It knows the bots you have turned on, your own included, in English and French. Small models sometimes miss; Qwen3 with **Thinking** on chooses best. To turn it off: Bots → tinyllm → Settings → **Let the model point to other bots**.
+
+## 1.46.0
+
+- **The tinyllm bot points to the bot that has the answer**, from a fixed list of topics. Replaced in 1.46.1, where the AI model chooses among the bots you have turned on.
 
 ## 1.45.0
 
