@@ -1,5 +1,6 @@
 ## [Unreleased]
 
+* Change: On phones, **Tools** replaces Search in the bottom bar. It opens the left panel with the Tools section expanded, where Message Search is listed with the other tools. **Chats** now returns to the last conversation from tool pages too.
 * Change: On phones, **Chats** in the bottom bar returns to the conversation that was open before switching to Search, Assistant, Map or Settings. A second press opens the channel, contact and tool list.
 * Change: **Bottom navigation on phones.** Chats (the channel, contact and tool list, with the unread count), Search, Assistant, Map and Settings are in a bar along the bottom, replacing the menu and Settings buttons at the top, which sat right under Home Assistant's own menu button. The bar hides while typing; wider screens are unchanged.
 * Feature: **Start a conversation from an extra identity** (Tools › Identities › New message). Pick any contact by name or public key; the message goes out as that identity.

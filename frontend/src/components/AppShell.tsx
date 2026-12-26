@@ -154,6 +154,18 @@ export function AppShell({
     onOpenList: () => onSidebarOpenChange(true),
   });
 
+  // The Tools tab opens the same drawer as the Chats tab, with its Tools section expanded.
+  const [drawerShowsTools, setDrawerShowsTools] = useState(false);
+  useEffect(() => {
+    if (!sidebarOpen) setDrawerShowsTools(false);
+  }, [sidebarOpen]);
+  const handleToolsTap = () => {
+    // Closing settings also closes the drawer, so open it afterwards.
+    if (showSettings) onCloseSettingsView();
+    setDrawerShowsTools(true);
+    onSidebarOpenChange(true);
+  };
+
   const searchMounted = useRef(false);
   if (conversationPaneProps.activeConversation?.type === 'search') {
     searchMounted.current = true;
@@ -231,12 +243,6 @@ export function AppShell({
     </nav>
   );
 
-  const activeSidebarContent = showSettings ? (
-    settingsSidebarContent
-  ) : (
-    <Sidebar {...sidebarProps} />
-  );
-
   return (
     <div className="flex flex-col h-full" {...swipeHandlers}>
       <a
@@ -266,7 +272,9 @@ export function AppShell({
       <div data-toast-anchor="statusbar" aria-hidden="true" />
 
       <div className="flex flex-1 overflow-hidden">
-        <div className="hidden md:block min-h-0 overflow-hidden">{activeSidebarContent}</div>
+        <div className="hidden md:block min-h-0 overflow-hidden">
+          {showSettings ? settingsSidebarContent : <Sidebar {...sidebarProps} />}
+        </div>
 
         <Sheet open={sidebarOpen} onOpenChange={onSidebarOpenChange}>
           <SheetContent
@@ -282,7 +290,11 @@ export function AppShell({
               <SheetDescription>Sidebar navigation</SheetDescription>
             </SheetHeader>
             <div className="flex-1 overflow-hidden" {...closeSwipeHandlers}>
-              {activeSidebarContent}
+              {showSettings ? (
+                settingsSidebarContent
+              ) : (
+                <Sidebar {...sidebarProps} showTools={drawerShowsTools} />
+              )}
             </div>
           </SheetContent>
         </Sheet>
@@ -373,6 +385,7 @@ export function AppShell({
         unreadCounts={sidebarProps.unreadCounts}
         mentions={sidebarProps.mentions}
         onChatsTap={handleChatsTap}
+        onToolsTap={handleToolsTap}
         onOpenPage={(page) => {
           if (showSettings) onLeaveSettingsForPage();
           sidebarProps.onSelectConversation(page);

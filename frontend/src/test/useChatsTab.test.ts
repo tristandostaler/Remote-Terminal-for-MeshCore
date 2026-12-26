@@ -35,7 +35,7 @@ function setup(first: Conversation | null) {
 }
 
 describe('useChatsTab', () => {
-  it.each([CHANNEL, CONTACT, STATISTICS])(
+  it.each([CHANNEL, CONTACT])(
     'goes back to the open $type from another tab, then opens the list',
     (page) => {
       const t = setup(page);
@@ -51,6 +51,14 @@ describe('useChatsTab', () => {
       expect(t.onSelectConversation).toHaveBeenCalledOnce();
     }
   );
+
+  it('goes back to the chat from a tool page', () => {
+    const t = setup(CHANNEL);
+    t.show({ activeConversation: STATISTICS });
+    t.tap();
+    expect(t.onSelectConversation).toHaveBeenCalledExactlyOnceWith(CHANNEL);
+    expect(t.onOpenList).not.toHaveBeenCalled();
+  });
 
   it('only closes settings when they cover the chat', () => {
     const t = setup(CHANNEL);

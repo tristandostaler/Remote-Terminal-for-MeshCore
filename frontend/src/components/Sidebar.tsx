@@ -183,6 +183,8 @@ interface SidebarProps {
   isConversationNotificationsEnabled?: (type: 'channel' | 'contact', id: string) => boolean;
   blockedKeys?: string[];
   blockedNames?: string[];
+  /** Start with Tools expanded, without changing the remembered collapse state. */
+  showTools?: boolean;
 }
 
 function loadInitialSectionSortOrders(): SidebarSectionSortOrders {
@@ -211,6 +213,7 @@ export function Sidebar({
   isConversationNotificationsEnabled,
   blockedKeys = [],
   blockedNames = [],
+  showTools = false,
 }: SidebarProps) {
   const isContactBlocked = useCallback(
     (c: Contact) =>
@@ -224,6 +227,7 @@ export function Sidebar({
   const [sectionSortOrders, setSectionSortOrders] = useState(initialSectionSortOrders);
   const initialCollapsedState = useMemo(loadCollapsedState, []);
   const [toolsCollapsed, setToolsCollapsed] = useState(initialCollapsedState.tools);
+  const [toolsHeldOpen, setToolsHeldOpen] = useState(showTools);
   const [unreadCollapsed, setUnreadCollapsed] = useState(initialCollapsedState.unread);
   const [favoritesCollapsed, setFavoritesCollapsed] = useState(initialCollapsedState.favorites);
   const [channelsCollapsed, setChannelsCollapsed] = useState(initialCollapsedState.channels);
@@ -1089,8 +1093,11 @@ export function Sidebar({
         {/* Tools */}
         {toolRows.length > 0 && (
           <>
-            {renderSectionHeader('Tools', toolsCollapsed, () => setToolsCollapsed((prev) => !prev))}
-            {(isSearching || !toolsCollapsed) && toolRows}
+            {renderSectionHeader('Tools', toolsCollapsed && !toolsHeldOpen, () => {
+              setToolsCollapsed(toolsHeldOpen || !toolsCollapsed);
+              setToolsHeldOpen(false);
+            })}
+            {(isSearching || toolsHeldOpen || !toolsCollapsed) && toolRows}
           </>
         )}
 

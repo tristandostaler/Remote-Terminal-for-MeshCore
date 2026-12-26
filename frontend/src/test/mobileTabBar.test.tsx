@@ -12,6 +12,7 @@ function renderBar(overrides: Partial<Parameters<typeof MobileTabBar>[0]> = {}) 
     unreadCounts: {},
     mentions: {},
     onChatsTap: vi.fn(),
+    onToolsTap: vi.fn(),
     onOpenPage: vi.fn(),
     onToggleSettings: vi.fn(),
     ...overrides,
@@ -33,17 +34,14 @@ describe('MobileTabBar', () => {
     const onOpenPage = vi.fn<(page: Conversation) => void>();
     const props = renderBar({ onOpenPage });
     fireEvent.click(screen.getByRole('button', { name: 'Chats' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Search' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Tools' }));
     fireEvent.click(screen.getByRole('button', { name: 'Assistant' }));
     fireEvent.click(screen.getByRole('button', { name: 'Map' }));
     fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
 
     expect(props.onChatsTap).toHaveBeenCalledOnce();
-    expect(onOpenPage.mock.calls.map(([page]) => page.type)).toEqual([
-      'search',
-      'assistant',
-      'map',
-    ]);
+    expect(props.onToolsTap).toHaveBeenCalledOnce();
+    expect(onOpenPage.mock.calls.map(([page]) => page.type)).toEqual(['assistant', 'map']);
     expect(props.onToggleSettings).toHaveBeenCalledOnce();
   });
 
@@ -55,6 +53,20 @@ describe('MobileTabBar', () => {
     );
     expect(screen.getByRole('button', { name: 'Map' })).not.toHaveAttribute('aria-current');
     expect(screen.getByRole('button', { name: 'Chats' })).not.toHaveAttribute('aria-current');
+  });
+
+  it.each([
+    ['search', 'Tools'],
+    ['statistics', 'Tools'],
+    ['map', 'Map'],
+    ['assistant', 'Assistant'],
+    ['contact', 'Chats'],
+  ] as const)('marks only one tab as current on the %s page', (activeType, label) => {
+    renderBar({ activeType });
+    const current = screen
+      .getAllByRole('button')
+      .filter((button) => button.getAttribute('aria-current') === 'page');
+    expect(current).toEqual([screen.getByRole('button', { name: label })]);
   });
 
   it('shows the total unread count on Chats', () => {

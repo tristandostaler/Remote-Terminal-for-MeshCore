@@ -3,6 +3,11 @@
 Only what changed in each Home Assistant version. The full project history is in the
 [main changelog](https://github.com/tristandostaler/Remote-Terminal-for-MeshCore/blob/main/CHANGELOG.md).
 
+## 1.52.0
+
+- **Tools in the bottom bar.** On phones, **Tools** replaces **Search**. It opens the left panel with the list of tools showing: packet feed, statistics, bots, identities and the rest. Searching messages is in that list, as **Message Search**.
+- **Chats** now always returns to your last conversation, including from a tool page.
+
 ## 1.51.1
 
 - **Chats goes back to your conversation.** On phones, pressing **Chats** in the bottom bar from Search, Assistant, Map or Settings now returns to the conversation you had open. Press it again to open the list of channels, contacts and tools.

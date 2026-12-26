@@ -254,7 +254,7 @@ frontend/src/
 - local label banner
 - status bar
 - desktop/mobile sidebar container
-- `MobileTabBar` below 768px: Chats returns to the last open chat or tool page, and opens the sidebar drawer when already there (`useChatsTab`); leaving settings for a page goes through `handleLeaveSettingsForPage`, never `history.back()`
+- `MobileTabBar` below 768px: Chats returns to the last open chat, and opens the sidebar drawer when already there (`useChatsTab`); Tools opens the same drawer with its Tools section expanded (`showTools`), and is current on every page without a tab of its own; leaving settings for a page goes through `handleLeaveSettingsForPage`, never `history.back()`
 - search/settings surface switching
 - global cracker mount/focus behavior
 - new-message modal and info panes

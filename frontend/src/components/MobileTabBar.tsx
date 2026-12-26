@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
-import { Map, MessageSquare, Search, Settings, Sparkles } from 'lucide-react';
+import { Map, MessageSquare, Settings, Sparkles, Wrench } from 'lucide-react';
 
-import { isUnderChatsTab } from '../hooks/useChatsTab';
+import { isChat } from '../hooks/useChatsTab';
 import { getTotalUnreadCount } from '../hooks/useFaviconBadge';
 import { useTextEntryActive } from '../hooks/useTextEntryActive';
 import type { Conversation } from '../types';
@@ -13,11 +13,11 @@ interface MobileTabBarProps {
   unreadCounts: Record<string, number>;
   mentions: Record<string, boolean>;
   onChatsTap: () => void;
+  onToolsTap: () => void;
   onOpenPage: (page: Conversation) => void;
   onToggleSettings: () => void;
 }
 
-const SEARCH: Conversation = { type: 'search', id: 'search', name: 'Message Search' };
 const ASSISTANT: Conversation = { type: 'assistant', id: 'assistant', name: 'Assistant' };
 const MAP: Conversation = { type: 'map', id: 'map', name: 'Node Map' };
 
@@ -28,6 +28,7 @@ export function MobileTabBar({
   unreadCounts,
   mentions,
   onChatsTap,
+  onToolsTap,
   onOpenPage,
   onToggleSettings,
 }: MobileTabBarProps) {
@@ -35,7 +36,10 @@ export function MobileTabBar({
   const unread = getTotalUnreadCount(unreadCounts);
   const hasMention = Object.values(mentions).some(Boolean);
   const pageType = showSettings ? undefined : activeType;
-  const onChats = !showSettings && isUnderChatsTab(activeType);
+  const onChats = !showSettings && isChat(activeType);
+  // Every page without a tab of its own is one of the tools.
+  const onTools =
+    !showSettings && !isChat(activeType) && activeType !== 'assistant' && activeType !== 'map';
 
   const tab = (
     label: string,
@@ -89,9 +93,7 @@ export function MobileTabBar({
         onChatsTap,
         { ariaLabel: unread > 0 ? `Chats, ${unread} unread` : 'Chats' }
       )}
-      {tab('Search', <Search className="h-5 w-5" aria-hidden="true" />, pageType === 'search', () =>
-        onOpenPage(SEARCH)
-      )}
+      {tab('Tools', <Wrench className="h-5 w-5" aria-hidden="true" />, onTools, onToolsTap)}
       {tab(
         'Assistant',
         <span className="grid h-7 w-10 place-items-center rounded-full bg-primary text-primary-foreground">
