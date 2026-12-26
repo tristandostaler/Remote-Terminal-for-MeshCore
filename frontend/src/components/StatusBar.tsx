@@ -1,13 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import {
-  BatteryFull,
-  BatteryLow,
-  BatteryMedium,
-  BatteryWarning,
-  Menu,
-  Moon,
-  Sun,
-} from 'lucide-react';
+import { BatteryFull, BatteryLow, BatteryMedium, BatteryWarning, Moon, Sun } from 'lucide-react';
 import type { HealthStatus, RadioConfig } from '../types';
 import { api } from '../api';
 import { toast } from './ui/sonner';
@@ -34,7 +26,6 @@ interface StatusBarProps {
   config: RadioConfig | null;
   settingsMode?: boolean;
   onSettingsClick: () => void;
-  onMenuClick?: () => void;
 }
 
 export function StatusBar({
@@ -42,7 +33,6 @@ export function StatusBar({
   config,
   settingsMode = false,
   onSettingsClick,
-  onMenuClick,
 }: StatusBarProps) {
   const [showBatteryPercent, setShowBatteryPercent] = useState(getShowBatteryPercent);
   const [showBatteryVoltage, setShowBatteryVoltage] = useState(getShowBatteryVoltage);
@@ -184,17 +174,6 @@ export function StatusBar({
 
   return (
     <header className="flex min-w-0 items-center gap-2 px-3 sm:gap-3 sm:px-4 py-2.5 bg-card border-b border-border text-xs">
-      {/* Mobile menu button - only visible on small screens */}
-      {onMenuClick && (
-        <button
-          onClick={onMenuClick}
-          className="md:hidden p-0.5 bg-transparent border-none text-muted-foreground hover:text-foreground cursor-pointer transition-colors"
-          aria-label="Open menu"
-        >
-          <Menu className="h-4 w-4" />
-        </button>
-      )}
-
       <h1 className="min-w-0 text-base font-semibold tracking-tight mr-auto text-foreground flex items-center gap-1.5">
         <svg
           className="h-4 w-4 shrink-0 text-white"
@@ -268,10 +247,11 @@ export function StatusBar({
           {reconnecting ? 'Reconnecting...' : radioState === 'paused' ? 'Connect' : 'Reconnect'}
         </button>
       )}
+      {/* On phones, Settings is a tab of MobileTabBar instead */}
       <button
         onClick={onSettingsClick}
         className={cn(
-          'shrink-0 whitespace-nowrap px-2 sm:px-3 py-1.5 rounded-md text-xs cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+          'hidden md:block shrink-0 whitespace-nowrap px-2 sm:px-3 py-1.5 rounded-md text-xs cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
           settingsMode
             ? 'bg-status-connected/15 border border-status-connected/30 text-status-connected hover:bg-status-connected/25'
             : 'bg-secondary border border-border text-muted-foreground hover:bg-accent hover:text-foreground'

@@ -1,5 +1,6 @@
 ## [Unreleased]
 
+* Change: **Bottom navigation on phones.** Chats (the channel, contact and tool list, with the unread count), Search, Assistant, Map and Settings are in a bar along the bottom, replacing the menu and Settings buttons at the top, which sat right under Home Assistant's own menu button. The bar hides while typing; wider screens are unchanged.
 * Feature: **Reply from an extra identity** (Tools › Identities › Reply). The message goes out as that identity, is retried until confirmed, and shows whether it was delivered. Needs companion firmware v1.16.0 or newer; paused while Listen only is on.
 * Feature: **Listen only** for extra identities (Tools › Identities). Messages keep arriving and being decrypted, while acknowledgements and adverts are paused so another node with the same key is the only one answering.
 * Feature: **Extra identities** (sidebar › Tools › Identities, `#identities`). Receive direct messages for more than one private key on one radio: add or import an identity, advertise it, and read what is sent to it in its own inbox, kept apart from the radio's own conversations, bots and integrations. Messages are acknowledged with companion firmware v1.16.0 or newer.

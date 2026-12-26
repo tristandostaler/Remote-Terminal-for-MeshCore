@@ -221,9 +221,10 @@ export function SearchView({
     [onNavigateToMessage, getConversationName]
   );
 
-  // Focus input on mount
+  // Focus input on mount, except on phones: it would raise the keyboard and hide the
+  // bottom tab bar as soon as Search is opened.
   useEffect(() => {
-    inputRef.current?.focus();
+    if (window.innerWidth >= 768) inputRef.current?.focus();
   }, []);
 
   return (

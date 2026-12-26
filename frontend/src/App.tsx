@@ -115,6 +115,7 @@ export function App() {
     setShowPathHopWidth,
     setShowRegion,
     handleCloseSettingsView,
+    handleLeaveSettingsForPage,
     handleToggleSettingsView,
     handleOpenNewMessage: openNewMessageModal,
     handleCloseNewMessage: closeNewMessageModal,
@@ -945,6 +946,7 @@ export function App() {
               onCrackerRunningChange={setCrackerRunning}
               onToggleSettingsView={handleToggleSettingsView}
               onCloseSettingsView={handleCloseSettingsView}
+              onLeaveSettingsForPage={handleLeaveSettingsForPage}
               onCloseNewMessage={handleCloseNewMessage}
               onCloseBulkAddResults={handleCloseBulkAddResults}
               onLocalLabelChange={setLocalLabel}

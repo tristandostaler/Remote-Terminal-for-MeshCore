@@ -114,6 +114,7 @@ frontend/src/
 │   └── statusDotPulse.ts          # Status dot pulse animation helpers
 ├── components/
 │   ├── StatusBar.tsx
+│   ├── MobileTabBar.tsx        # Phone-only bottom navigation; hidden while typing (useTextEntryActive)
 │   ├── Sidebar.tsx
 │   ├── ChatHeader.tsx          # Conversation header (trace, favorite, delete)
 │   ├── MessageList.tsx
@@ -252,6 +253,7 @@ frontend/src/
 - local label banner
 - status bar
 - desktop/mobile sidebar container
+- `MobileTabBar` below 768px: Chats opens the sidebar drawer; leaving settings for a page goes through `handleLeaveSettingsForPage`, never `history.back()`
 - search/settings surface switching
 - global cracker mount/focus behavior
 - new-message modal and info panes

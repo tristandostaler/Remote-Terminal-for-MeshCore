@@ -29,6 +29,7 @@ interface UseAppShellResult {
   setShowPathHopWidth: (enabled: boolean) => void;
   setShowRegion: (enabled: boolean) => void;
   handleCloseSettingsView: () => void;
+  handleLeaveSettingsForPage: () => void;
   handleToggleSettingsView: () => void;
   handleOpenNewMessage: () => void;
   handleCloseNewMessage: () => void;
@@ -76,6 +77,15 @@ export function useAppShell(): UseAppShellResult {
         window.history.replaceState(null, '', previousHashRef.current || window.location.pathname);
       }
     }
+  }, []);
+
+  // Leave settings for another page chosen in the same tap. Unlike closing, this
+  // must not call history.back(): its popstate arrives later and would put the
+  // previous conversation back over the chosen page. The router pushes the new
+  // page's hash on top of the settings entry instead.
+  const handleLeaveSettingsForPage = useCallback(() => {
+    pushedSettingsEntryRef.current = false;
+    setShowSettings(false);
   }, []);
 
   const handleToggleSettingsView = useCallback(() => {
@@ -151,6 +161,7 @@ export function useAppShell(): UseAppShellResult {
     setShowPathHopWidth,
     setShowRegion,
     handleCloseSettingsView,
+    handleLeaveSettingsForPage,
     handleToggleSettingsView,
     handleOpenNewMessage,
     handleCloseNewMessage,

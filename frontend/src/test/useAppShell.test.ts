@@ -1,5 +1,5 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { useAppShell } from '../hooks/useAppShell';
 
@@ -42,6 +42,18 @@ describe('useAppShell', () => {
     });
 
     expect(result.current.showSettings).toBe(false);
+  });
+
+  it('leaves settings for a page without going back in history', () => {
+    const back = vi.spyOn(window.history, 'back').mockImplementation(() => {});
+    const { result } = renderHook(() => useAppShell());
+
+    act(() => result.current.handleToggleSettingsView());
+    act(() => result.current.handleLeaveSettingsForPage());
+
+    expect(result.current.showSettings).toBe(false);
+    expect(back).not.toHaveBeenCalled();
+    back.mockRestore();
   });
 
   it('initializes settings mode from the URL hash', () => {

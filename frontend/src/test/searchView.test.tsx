@@ -91,6 +91,15 @@ describe('SearchView', () => {
     expect(screen.getByLabelText('Search messages')).toHaveFocus();
   });
 
+  it('does not focus the input on phones', () => {
+    const width = window.innerWidth;
+    window.innerWidth = 390;
+    mockGetMessages.mockResolvedValue([]);
+    render(<SearchView {...defaultProps} />);
+    expect(screen.getByLabelText('Search messages')).not.toHaveFocus();
+    window.innerWidth = width;
+  });
+
   it('debounces search input', async () => {
     mockGetMessages.mockResolvedValue([]);
     vi.useFakeTimers();

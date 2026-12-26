@@ -3,6 +3,10 @@
 Only what changed in each Home Assistant version. The full project history is in the
 [main changelog](https://github.com/tristandostaler/Remote-Terminal-for-MeshCore/blob/main/CHANGELOG.md).
 
+## 1.50.0
+
+- **New menu at the bottom on phones.** The menu button at the top, just under Home Assistant's own, is gone. A bar along the bottom now has **Chats**, **Search**, **Assistant**, **Map** and **Settings**. **Chats** opens the list of channels, contacts and tools, and shows how many messages are unread. The bar hides while you type. Swiping from the left edge still opens the list, and nothing changes on a computer.
+
 ## 1.49.0
 
 - **Reply from an extra identity.** In **Tools → Identities**, press **Reply** under a message. The answer goes out as that identity, not as your radio's own, and shows whether it was delivered. When no confirmation comes back it is sent again automatically, up to 4 times in all, or fewer if your message retry setting is lower.

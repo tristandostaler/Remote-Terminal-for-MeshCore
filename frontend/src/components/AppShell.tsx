@@ -10,6 +10,7 @@ import {
 import { useSwipeable } from 'react-swipeable';
 
 import { StatusBar } from './StatusBar';
+import { MobileTabBar } from './MobileTabBar';
 import { Sidebar } from './Sidebar';
 import { ConversationPane } from './ConversationPane';
 import { NewMessageModal } from './NewMessageModal';
@@ -65,6 +66,7 @@ interface AppShellProps {
   onCrackerRunningChange: (running: boolean) => void;
   onToggleSettingsView: () => void;
   onCloseSettingsView: () => void;
+  onLeaveSettingsForPage: () => void;
   onCloseNewMessage: () => void;
   onCloseBulkAddResults: () => void;
   onLocalLabelChange: (label: LocalLabel) => void;
@@ -98,6 +100,7 @@ export function AppShell({
   onCrackerRunningChange,
   onToggleSettingsView,
   onCloseSettingsView,
+  onLeaveSettingsForPage,
   onCloseNewMessage,
   onCloseBulkAddResults,
   onLocalLabelChange,
@@ -247,7 +250,6 @@ export function AppShell({
         config={statusProps.config}
         settingsMode={showSettings}
         onSettingsClick={onToggleSettingsView}
-        onMenuClick={showSettings ? undefined : () => onSidebarOpenChange(true)}
       />
       <div data-toast-anchor="statusbar" aria-hidden="true" />
 
@@ -352,6 +354,23 @@ export function AppShell({
           </Suspense>
         )}
       </div>
+
+      <MobileTabBar
+        activeType={activeType}
+        showSettings={showSettings}
+        unreadCounts={sidebarProps.unreadCounts}
+        mentions={sidebarProps.mentions}
+        onOpenChats={() => {
+          // Closing settings also closes the drawer, so open it afterwards.
+          if (showSettings) onCloseSettingsView();
+          onSidebarOpenChange(true);
+        }}
+        onOpenPage={(page) => {
+          if (showSettings) onLeaveSettingsForPage();
+          sidebarProps.onSelectConversation(page);
+        }}
+        onToggleSettings={onToggleSettingsView}
+      />
 
       <NewMessageModal
         {...newMessageModalProps}
