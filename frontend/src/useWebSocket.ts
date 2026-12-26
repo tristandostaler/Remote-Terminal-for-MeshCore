@@ -170,6 +170,13 @@ export function useWebSocket(options: UseWebSocketOptions) {
             // one thing the app itself cares about: a finished sweep.
             const progress = msg.data as DecryptSweepProgress;
             recordDecryptProgress(progress);
+            // Recovered identity messages have no event of their own.
+            if (
+              (progress.status === 'complete' || progress.status === 'failed') &&
+              progress.targets.some((t) => t.kind === 'identity' && t.decrypted > 0)
+            ) {
+              notifyIdentitiesChanged();
+            }
             handlers.onDecryptProgress?.(progress);
             break;
           }

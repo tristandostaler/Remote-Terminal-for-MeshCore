@@ -166,6 +166,7 @@ app/
 - Progress is a throttled `decrypt_progress` WS event: at most one per `PROGRESS_MIN_SECONDS`, and then only after `PROGRESS_PACKET_INTERVAL` more packets or a new find. The start and finish always emit. That tick is also the sweep's only yield point across a run of non-matching packets — the scan is synchronous CPU work between database batches.
 - The snapshot lists only keys that found something. A sweep across every room would otherwise ship a row of zeroes per room on every tick.
 - `GET /packets/decrypt/status` replays the same shape, so a client that loads mid-sweep is not blind to it.
+- Extra identities are swept in the same pass as channels (`identity_targets`), or one at a time (`submit_identity_sweep`, `kind: "identity"`). `identities.StoredMessageRecovery` stores the finds in `identity_messages` with `ack_state` `recovered`; nothing is acknowledged and no `identity_message` event is sent, so clients refetch when the sweep ends. Those packets keep `message_id` NULL, so later sweeps meet them again and drop them as duplicates.
 - The DM sweep takes the private key from `keystore`, never from the request (an explicit `private_key` still wins, for keys this node never exported).
 - A sweep must never outlive the database it is reading: `stop_sweeps()` is called from the lifespan shutdown (before `db.disconnect()`) and from `tests/conftest.py` between cases.
 
@@ -557,8 +558,8 @@ Verified against the meshcore firmware (`examples/simple_room_server/MyMesh.cpp`
 - `POST /packets/region-backfill` — re-resolve region scope for stored channel messages that still have a retained raw packet (region is otherwise only tagged at ingest); returns `{scanned, scoped, named}`
 - `GET /packets/decrypt/status` — active sweep, last finished sweep, queue depth. **Declared before `GET /{packet_id}`**, which would otherwise claim the path and fail to parse "decrypt" as a row ID
 - `GET /packets/{packet_id}` — fetch one stored raw packet by row ID for on-demand inspection
-- `POST /packets/decrypt/historical` — one key. `key_type: "channel"` with `channel_key` or `channel_name`; `key_type: "contact"` with `contact_public_key`, where `private_key` is optional and the keystore's exported key is used when it is omitted (the browser never holds it)
-- `POST /packets/decrypt/historical/all-channels` — every known channel key, in one pass
+- `POST /packets/decrypt/historical` — one key. `key_type: "channel"` with `channel_key` or `channel_name`; `key_type: "contact"` with `contact_public_key`, where `private_key` is optional and the keystore's exported key is used when it is omitted (the browser never holds it); `key_type: "identity"` with `identity_public_key` finds DMs to that extra identity from any known contact
+- `POST /packets/decrypt/historical/all-channels` — every known channel key and every extra identity that is on, in one pass
 - `POST /packets/maintenance`
 
 ### Read state

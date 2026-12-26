@@ -89,7 +89,7 @@ function sweepTouchesKey(progress: DecryptSweepProgress | null, key: string): bo
 export function selectSweepForKey(
   status: DecryptSweepStatus,
   key: string | null,
-  kind: 'channel' | 'contact' = 'channel'
+  kind: 'channel' | 'contact' | 'identity' = 'channel'
 ): DecryptSweepProgress | undefined {
   if (!key) {
     return undefined;
@@ -97,6 +97,11 @@ export function selectSweepForKey(
   const needle = key.toLowerCase();
 
   if (status.active) {
+    // An all-keys sweep only concerns an identity once it finds something for it:
+    // unlike a room, the identity may not be among its keys at all.
+    if (kind === 'identity') {
+      return sweepTouchesKey(status.active, needle) ? status.active : undefined;
+    }
     const sweepsThisKind = status.active.kind === (kind === 'contact' ? 'contact' : 'channels');
     if (!sweepsThisKind) {
       return undefined;

@@ -37,7 +37,7 @@ import os
 import re
 import time
 from collections import OrderedDict
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 
 from Crypto.Cipher import AES
@@ -49,12 +49,19 @@ from app.decoder import (
     PacketInfo,
     PayloadType,
     RouteType,
+    decrypt_direct_message,
     derive_public_key,
     derive_shared_secret,
     try_decrypt_dm,
 )
 from app.keystore import ed25519_sign_expanded, get_public_key
-from app.models import CONTACT_TYPE_REPEATER, CONTACT_TYPE_ROOM, Contact, IdentityMessage
+from app.models import (
+    CONTACT_TYPE_REPEATER,
+    CONTACT_TYPE_ROOM,
+    AppSettings,
+    Contact,
+    IdentityMessage,
+)
 from app.path_utils import calculate_packet_hash
 from app.region_resolver import compute_transport_code
 from app.repository import AppSettingsRepository, ContactRepository, IdentityRepository
@@ -433,6 +440,102 @@ async def process_direct_message(
     return False
 
 
+def _is_wanted(decrypted: DecryptedDirectMessage, contact: Contact, settings: AppSettings) -> bool:
+    # Only plain text from people: command replies and room posts need a login
+    # made as this identity, which does not exist.
+    if decrypted.txt_type != 0 or contact.type in (CONTACT_TYPE_REPEATER, CONTACT_TYPE_ROOM):
+        return False
+    return contact.public_key.lower() not in {k.lower() for k in settings.blocked_keys} and not (
+        contact.name and contact.name in settings.blocked_names
+    )
+
+
+class StoredMessageRecovery:
+    """Find DMs for extra identities among stored packets. One instance per sweep.
+
+    Nothing is transmitted: the senders gave up waiting long ago. Contacts and
+    shared secrets are kept for the sweep, which meets the same few many times.
+    """
+
+    def __init__(self, keys: Sequence[IdentityKey], settings: AppSettings) -> None:
+        self._keys = keys
+        self._settings = settings
+        self._contacts: dict[int, list[Contact]] = {}
+        self._secrets: dict[tuple[bytes, str], bytes | None] = {}
+
+    async def _contacts_starting_with(self, first_byte: int) -> list[Contact]:
+        if first_byte not in self._contacts:
+            found = await ContactRepository.get_by_pubkey_first_byte(f"{first_byte:02x}")
+            self._contacts[first_byte] = [c for c in found if len(c.public_key) == 64]
+        return self._contacts[first_byte]
+
+    def _secret(self, identity: IdentityKey, contact: Contact) -> bytes | None:
+        pair = (identity.public_key, contact.public_key)
+        if pair not in self._secrets:
+            try:
+                secret = derive_shared_secret(
+                    identity.private_key, bytes.fromhex(contact.public_key)
+                )
+            except Exception:  # a contact whose key is not a valid curve point
+                secret = None
+            self._secrets[pair] = secret
+        return self._secrets[pair]
+
+    async def recover(self, packet_info: PacketInfo, received_at: int) -> IdentityKey | None:
+        """Store the message if it is for one of the identities and not already there."""
+        payload = packet_info.payload
+        if len(payload) < 4:
+            return None
+        for identity in self._keys:
+            if identity.public_key[0] != payload[0]:
+                continue
+            for contact in await self._contacts_starting_with(payload[1]):
+                secret = self._secret(identity, contact)
+                decrypted = decrypt_direct_message(payload, secret) if secret else None
+                if decrypted is not None:
+                    stored = await self._store(
+                        identity, contact, decrypted, packet_info, received_at
+                    )
+                    return identity if stored else None
+        return None
+
+    async def _store(
+        self,
+        identity: IdentityKey,
+        contact: Contact,
+        decrypted: DecryptedDirectMessage,
+        packet_info: PacketInfo,
+        received_at: int,
+    ) -> bool:
+        identity_key = identity.public_key.hex()
+        contact_key = contact.public_key.lower()
+        # The identity may have been deleted since the sweep was started.
+        if get_key(identity_key) is None or not _is_wanted(decrypted, contact, self._settings):
+            return False
+        text, _ = decode_and_describe(decrypted.message)
+        if is_tunnel_chunk(text) or await IdentityRepository.was_sent(
+            identity_key=identity_key,
+            contact_key=contact_key,
+            text=text,
+            sender_timestamp=decrypted.timestamp,
+        ):
+            return False
+        _, is_new = await IdentityRepository.store_message(
+            identity_key=identity_key,
+            contact_key=contact_key,
+            sender_name=contact.name,
+            text=text,
+            sender_timestamp=decrypted.timestamp,
+            received_at=received_at,
+            path=packet_info.path.hex(),
+            path_len=packet_info.path_length,
+            rssi=None,
+            snr=None,
+            ack_state="recovered",
+        )
+        return is_new
+
+
 async def _receive(
     identity: IdentityKey,
     contact: Contact,
@@ -444,14 +547,8 @@ async def _receive(
     rssi: int | None,
     snr: float | None,
 ) -> None:
-    # Only plain text from people: command replies and room posts need a login
-    # made as this identity, which does not exist.
-    if decrypted.txt_type != 0 or contact.type in (CONTACT_TYPE_REPEATER, CONTACT_TYPE_ROOM):
-        return
     settings = await AppSettingsRepository.get()
-    if contact.public_key.lower() in {k.lower() for k in settings.blocked_keys} or (
-        contact.name and contact.name in settings.blocked_names
-    ):
+    if not _is_wanted(decrypted, contact, settings):
         return
     if not _first_sighting(packet_hash):
         return

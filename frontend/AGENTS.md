@@ -291,7 +291,7 @@ That gives the store a load-bearing invariant: **no ancestor of `MessageList` ma
 
 ### Historical decrypt sweeps
 
-- **Buttons:** Settings → Database sweeps every known channel key (`api.decryptHistoricalAllChannels`); `ChannelInfoPane` and `ContactInfoPane` sweep one conversation (`api.decryptHistoricalPackets`). The contact one sends only the public key — the private key stays on the server.
+- **Buttons:** Settings → Database sweeps every known channel key and extra identity (`api.decryptHistoricalAllChannels`); `IdentitiesView` sweeps one identity; `ChannelInfoPane` and `ContactInfoPane` sweep one conversation (`api.decryptHistoricalPackets`). The contact one sends only the public key — the private key stays on the server.
 - **Progress** lives in `stores/decryptProgressStore.ts` and renders through `DecryptProgressPanel` (full in settings, `compact` in the panes). Each mount of the settings section primes the store from `GET /packets/decrypt/status`, so a reload or a second tab picks up a sweep already running.
 - `selectSweepForKey` decides what a pane shows: a *running* sweep appears everywhere (it may still find that conversation's messages), a *finished* one only where it actually recovered something.
 - **Recovered messages** carry `Message.recovered_at` and are badged `Recovered` in the meta line. They arrive over the socket like any message but with an old `received_at`, which is why `recordMessageEvent` uses `advanceLastMessageTime` — taking those timestamps literally would drag every swept conversation to the bottom of the sidebar.

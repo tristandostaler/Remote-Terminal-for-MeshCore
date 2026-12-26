@@ -538,7 +538,7 @@ export interface ReplyContext {
 
 /** One key a historical decrypt sweep tried, and what it found with it. */
 export interface DecryptSweepTarget {
-  kind: 'channel' | 'contact';
+  kind: 'channel' | 'contact' | 'identity';
   key: string;
   name: string;
   decrypted: number;
@@ -551,7 +551,8 @@ export interface DecryptSweepTarget {
  */
 export interface DecryptSweepProgress {
   job_id: string;
-  kind: 'channels' | 'contact';
+  /** `channels` may include extra identities. */
+  kind: 'channels' | 'contact' | 'identity';
   /** What the sweep is for, as shown to the operator. */
   label: string;
   status: 'queued' | 'running' | 'complete' | 'failed';
@@ -1674,6 +1675,7 @@ export interface IdentityMessage {
     | 'failed'
     | 'unsupported'
     | 'listen_only'
+    | 'recovered'
     | 'waiting'
     | 'delivered'
     | 'undelivered';

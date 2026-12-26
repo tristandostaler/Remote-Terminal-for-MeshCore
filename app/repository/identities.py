@@ -128,6 +128,7 @@ class IdentityRepository:
         path_len: int | None,
         rssi: int | None,
         snr: float | None,
+        ack_state: str = "pending",
     ) -> tuple[IdentityMessage, bool]:
         """Store a message once. Returns it and whether it is new (not a retry or repeat)."""
         async with db.tx() as conn:
@@ -135,8 +136,8 @@ class IdentityRepository:
                 """
                 INSERT OR IGNORE INTO identity_messages
                     (identity_key, contact_key, sender_name, text, sender_timestamp,
-                     received_at, path, path_len, rssi, snr)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                     received_at, path, path_len, rssi, snr, ack_state)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     identity_key,
@@ -149,6 +150,7 @@ class IdentityRepository:
                     path_len,
                     rssi,
                     snr,
+                    ack_state,
                 ),
             )
             is_new = cursor.rowcount > 0
@@ -193,6 +195,19 @@ class IdentityRepository:
         return _to_message(row)
 
     @staticmethod
+    async def was_sent(
+        *, identity_key: str, contact_key: str, text: str, sender_timestamp: int
+    ) -> bool:
+        """Whether this is a message we sent, so a stored copy of it is only an echo."""
+        async with db.readonly() as conn:
+            async with conn.execute(
+                "SELECT 1 FROM identity_messages WHERE identity_key = ? AND contact_key = ? "
+                "AND sender_timestamp = ? AND text = ? AND outgoing = 1",
+                (identity_key, contact_key, sender_timestamp, text),
+            ) as cursor:
+                return await cursor.fetchone() is not None
+
+    @staticmethod
     async def close_interrupted_sends() -> None:
         """After a restart nothing retries or waits for these any more."""
         async with db.tx() as conn:
@@ -221,11 +236,12 @@ class IdentityRepository:
     async def list_messages(
         identity_key: str, *, limit: int, before_id: int | None = None
     ) -> list[IdentityMessage]:
-        """Newest first."""
+        """Newest first, by when each was heard: a recovered message has a new id but an old time."""
         async with db.readonly() as conn:
             async with conn.execute(
-                "SELECT * FROM identity_messages WHERE identity_key = ? AND (? IS NULL OR id < ?) "
-                "ORDER BY id DESC LIMIT ?",
+                "SELECT * FROM identity_messages WHERE identity_key = ? AND (? IS NULL OR "
+                "(received_at, id) < (SELECT received_at, id FROM identity_messages WHERE id = ?)) "
+                "ORDER BY received_at DESC, id DESC LIMIT ?",
                 (identity_key, before_id, before_id, limit),
             ) as cursor:
                 return [_to_message(row) for row in await cursor.fetchall()]

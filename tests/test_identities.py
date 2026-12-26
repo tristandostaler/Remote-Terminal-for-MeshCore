@@ -28,7 +28,9 @@ from app.repository import (
     ContactRepository,
     IdentityRepository,
     MessageRepository,
+    RawPacketRepository,
 )
+from app.services import historical_decrypt
 
 OK = SimpleNamespace(type=EventType.OK, payload={})
 
@@ -291,6 +293,87 @@ async def test_api_inbox_and_read_state(env, client):
     assert (await client.get("/api/identities")).json()["identities"][0]["unread_count"] == 1
     await client.delete(base)
     assert await inbox(env) == []
+
+
+async def store_undecrypted(packet, at):
+    await RawPacketRepository.create(packet, at)
+
+
+async def sweep(client, env, path="", **body):
+    response = await client.post(f"/api/packets/decrypt/historical{path}", json=body or None)
+    await historical_decrypt.wait_until_idle(timeout=10)
+    return response, historical_decrypt.get_status().last
+
+
+async def test_retry_finds_stored_messages_without_answering(env, client):
+    await receive(dm(env, "live")[0])
+    env.radio.frames.clear()
+    await store_undecrypted(dm(env, "old", ts=1000, path=b"\x11")[0], 1000)
+    await store_undecrypted(dm(env, "old", ts=1000, attempt=1)[0], 1010)  # a sender's retry
+    await store_undecrypted(dm(env, "for the radio", to=derive_public_key(env.own))[0], 1020)
+
+    key = env.extra_pub.hex()
+    response, last = await sweep(client, env, key_type="identity", identity_public_key=key)
+    assert response.status_code == 202
+    assert (last.kind, last.status, last.decrypted) == ("identity", "complete", 1)
+    assert [(t.kind, t.key, t.decrypted) for t in last.targets] == [("identity", key, 1)]
+
+    live, old = await inbox(env)  # by the time heard, although "old" was stored last
+    assert (live.text, old.text, old.ack_state, old.received_at) == (
+        "live",
+        "old",
+        "recovered",
+        1000,
+    )
+    assert old.id > live.id and not old.read
+    older = await IdentityRepository.list_messages(key, limit=5, before_id=live.id)
+    assert [m.text for m in older] == ["old"]
+    assert env.radio.frames == []
+    assert await MessageRepository.get_all(limit=10) == []
+
+    _, last = await sweep(client, env, key_type="identity", identity_public_key=key)
+    assert last.decrypted == 0
+
+
+async def test_retry_with_all_keys_includes_identities_that_are_on(env, client):
+    await store_undecrypted(dm(env, "old")[0], 1000)
+    base = f"/api/identities/{env.extra_pub.hex()}"
+    await client.patch(base, json={"enabled": False})
+    _, last = await sweep(client, env, "/all-channels")
+    assert (last.label, last.decrypted) == ("All rooms (1 key)", 0)
+    await client.patch(base, json={"enabled": True})
+    _, last = await sweep(client, env, "/all-channels")
+    assert (last.kind, last.label) == ("channels", "All rooms and identities (2 keys)")
+    assert [(t.kind, t.decrypted) for t in last.targets] == [("identity", 1)]
+
+
+async def test_retry_skips_blocked_senders_and_our_own_echoes(env, client):
+    sent = await IdentityRepository.store_outgoing(
+        identity_key=env.extra_pub.hex(),
+        contact_key=env.sender_pub.hex(),
+        contact_name="Ann",
+        text="mine",
+        now=2000,
+    )
+    # What our own packet looks like when both keys start with the same byte.
+    await store_undecrypted(dm(env, "mine", ts=sent.sender_timestamp)[0], 2000)
+    key = env.extra_pub.hex()
+    _, last = await sweep(client, env, key_type="identity", identity_public_key=key)
+    assert last.decrypted == 0
+    await store_undecrypted(dm(env, "blocked")[0], 2001)
+    await AppSettingsRepository.update(blocked_keys=[env.sender_pub.hex()])
+    _, last = await sweep(client, env, key_type="identity", identity_public_key=key)
+    assert last.decrypted == 0
+
+
+async def test_retry_refuses_unknown_and_radio_identities(env, client):
+    response, _ = await sweep(client, env, key_type="identity", identity_public_key="ab" * 32)
+    assert response.status_code == 404
+    keystore.set_private_key(env.extra)
+    response, _ = await sweep(
+        client, env, key_type="identity", identity_public_key=env.extra_pub.hex()
+    )
+    assert response.status_code == 400
 
 
 async def set_listen_only(client, env, value):

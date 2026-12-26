@@ -6,6 +6,7 @@ import aiosqlite
 from fastapi import APIRouter, HTTPException, Response, status
 from pydantic import BaseModel, Field
 
+from app import identities
 from app.database import db
 from app.decoder import parse_packet
 from app.keystore import get_private_key, has_private_key
@@ -29,6 +30,7 @@ from app.services.historical_decrypt import (
     get_status,
     submit_channel_sweep,
     submit_contact_sweep,
+    submit_identity_sweep,
 )
 from app.services.messages import backfill_message_regions
 
@@ -37,7 +39,7 @@ router = APIRouter(prefix="/packets", tags=["packets"])
 
 
 class DecryptRequest(BaseModel):
-    key_type: str = Field(description="Type of key: 'channel' or 'contact'")
+    key_type: str = Field(description="Type of key: 'channel', 'contact' or 'identity'")
     channel_key: str | None = Field(
         default=None, description="Channel key as hex (16 bytes = 32 chars)"
     )
@@ -51,6 +53,10 @@ class DecryptRequest(BaseModel):
     )
     contact_public_key: str | None = Field(
         default=None, description="Contact's public key as hex (32 bytes = 64 chars)"
+    )
+    identity_public_key: str | None = Field(
+        default=None,
+        description="Public key of an extra identity: finds DMs sent to it by any known contact",
     )
 
 
@@ -245,12 +251,22 @@ async def decrypt_historical_packets(request: DecryptRequest, response: Response
         target = await _contact_target(request.private_key, request.contact_public_key)
         return _as_result(await submit_contact_sweep(target), response)
 
-    raise _bad_request("key_type must be 'channel' or 'contact'")
+    if request.key_type == "identity":
+        identity = identities.get_key(request.identity_public_key or "")
+        if identity is None:
+            raise HTTPException(status_code=404, detail="Unknown identity")
+        if identity.public_key == identities.radio_public_key():
+            raise _bad_request("This is the radio's own identity. Retry from its contacts instead.")
+        return _as_result(await submit_identity_sweep(identity), response)
+
+    raise _bad_request("key_type must be 'channel', 'contact' or 'identity'")
 
 
 @router.post("/decrypt/historical/all-channels", response_model=DecryptResult)
 async def decrypt_historical_all_channels(response: Response) -> DecryptResult:
-    """Re-try every stored packet against every channel key we know.
+    """Re-try every stored packet against every channel key and extra identity we know.
+
+    Identities that are turned off are left out; they can still be swept one by one.
 
     The keys are tried per packet in a single pass, so this costs one scan
     however many rooms are joined. It is the recovery path for a database that
@@ -272,11 +288,14 @@ async def decrypt_historical_all_channels(response: Response) -> DecryptResult:
             ChannelTarget(key_bytes=key_bytes, key_hex=channel.key.upper(), name=channel.name)
         )
 
-    if not targets:
+    extra = identities.active_identities()
+    if not targets and not extra:
         return DecryptResult(started=False, total_packets=0, message="No channel keys to try")
 
-    label = f"All rooms ({len(targets)} key{'s' if len(targets) != 1 else ''})"
-    return _as_result(await submit_channel_sweep(targets, label=label), response)
+    count = len(targets) + len(extra)
+    scope = "All rooms and identities" if extra else "All rooms"
+    label = f"{scope} ({count} key{'s' if count != 1 else ''})"
+    return _as_result(await submit_channel_sweep(targets, label=label, identities=extra), response)
 
 
 class MaintenanceRequest(BaseModel):

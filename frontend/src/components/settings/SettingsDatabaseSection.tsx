@@ -227,10 +227,12 @@ export function SettingsDatabaseSection({
         <div className="rounded-md border border-border p-3 space-y-2">
           <h3 className="text-sm font-semibold">Retry Stored Packets</h3>
           <p className="text-[0.8125rem] text-muted-foreground">
-            Tries every channel key you have against every packet that never decrypted. Keys are
-            tried together in a single pass, so this costs one scan no matter how many rooms you
-            have joined. Recovered messages appear in their conversation at the time they were
-            heard, badged as recovered, and the conversation is marked unread so you can find them.
+            Tries every channel key and every extra identity you have (Tools › Identities) against
+            every packet that never decrypted. Keys are tried together in a single pass, so this
+            costs one scan no matter how many you have. Recovered messages appear in their
+            conversation, or in the identity&apos;s inbox, at the time they were heard, badged as
+            recovered and marked unread so you can find them. Identities that are turned off are
+            skipped.
           </p>
           <Button
             variant="outline"

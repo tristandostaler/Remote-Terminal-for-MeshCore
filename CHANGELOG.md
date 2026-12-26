@@ -1,5 +1,6 @@
 ## [Unreleased]
 
+* Feature: **Retry stored packets** for extra identities (Tools › Identities) recovers messages heard before the identity was added. Settings › Database › Retry Decryption With All Keys now includes the identities that are on.
 * Change: On phones, the list opened from **Chats** or by swiping from the left edge starts with the Tools section minimized; the **Tools** tab opens it expanded.
 * Change: On phones, **Tools** replaces Search in the bottom bar. It opens the left panel with the Tools section expanded, where Message Search is listed with the other tools. **Chats** now returns to the last conversation from tool pages too.
 * Bug: Suggestion lists (the assistant's **Model** field, the contact picker in bot settings) were see-through and misplaced in the Home Assistant app on Android. They are now drawn by the page itself, under their field, and list every choice even when the field is filled in.

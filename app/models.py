@@ -1593,8 +1593,8 @@ class RadioRegionDiscoveryResponse(BaseModel):
 class DecryptSweepTarget(BaseModel):
     """One key a sweep tried, and what it recovered."""
 
-    kind: str = Field(description="'channel' or 'contact'")
-    key: str = Field(description="Channel key or contact public key")
+    kind: str = Field(description="'channel', 'contact' or 'identity'")
+    key: str = Field(description="Channel key, or contact or identity public key")
     name: str = Field(description="Display name to credit the finds to")
     decrypted: int = Field(description="Messages recovered with this key so far")
 
@@ -1603,7 +1603,9 @@ class DecryptSweepProgress(BaseModel):
     """Live progress of one historical decrypt sweep."""
 
     job_id: str
-    kind: str = Field(description="'channels' or 'contact'")
+    kind: str = Field(
+        description="'channels' (extra identities may be included), 'contact' or 'identity'"
+    )
     label: str = Field(description="What the sweep is for, as shown to the operator")
     status: str = Field(description="queued, running, complete or failed")
     total: int = Field(description="Undecrypted packets when the sweep was queued")
@@ -3033,12 +3035,14 @@ class IdentityMessage(BaseModel):
         "failed",
         "unsupported",
         "listen_only",
+        "recovered",
         "waiting",
         "delivered",
         "undelivered",
     ] = Field(
         description="Incoming: whether the radio accepted our acknowledgement (pending, sent, "
-        "failed, unsupported, listen_only). Outgoing: pending, waiting (transmitted, not yet "
+        "failed, unsupported, listen_only), or recovered later from a stored packet and never "
+        "acknowledged. Outgoing: pending, waiting (transmitted, not yet "
         "acknowledged), delivered, undelivered, failed (never transmitted) or unsupported"
     )
     read: bool = False

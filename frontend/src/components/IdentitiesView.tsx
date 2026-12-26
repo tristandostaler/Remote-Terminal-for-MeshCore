@@ -7,14 +7,20 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { AlertTriangle, Copy, PenLine, Plus, Reply, Star, Trash2 } from 'lucide-react';
+import { AlertTriangle, Copy, KeyRound, PenLine, Plus, Reply, Star, Trash2 } from 'lucide-react';
 
 import { api } from '../api';
+import {
+  primeDecryptStatus,
+  selectSweepForKey,
+  useDecryptStatus,
+} from '../stores/decryptProgressStore';
 import { notifyIdentitiesChanged, subscribeIdentities } from '../stores/identityStore';
 import type { Contact, IdentitiesResponse, Identity, IdentityMessage } from '../types';
 import { CONTACT_TYPE_REPEATER, CONTACT_TYPE_ROOM, CONTACT_TYPE_SENSOR } from '../types';
 import { cn } from '@/lib/utils';
 import { getContactDisplayName } from '../utils/pubkey';
+import { DecryptProgressPanel } from './DecryptProgressPanel';
 import { formatDateTime } from './nodeStats/nodeStatsShared';
 import { Button } from './ui/button';
 import { Command, CommandEmpty, CommandInput, CommandItem, CommandList } from './ui/command';
@@ -45,6 +51,7 @@ const ACK_LABELS: Partial<Record<IdentityMessage['ack_state'], string>> = {
   sent: 'Acknowledged',
   failed: 'Not acknowledged: the sender may see it as undelivered',
   unsupported: 'Not acknowledged: radio firmware too old',
+  recovered: 'Recovered from a stored packet, not acknowledged',
   listen_only: 'Listen only: left for your other node to acknowledge',
 };
 
@@ -61,6 +68,11 @@ const PROBLEM_STATES: IdentityMessage['ack_state'][] = ['failed', 'unsupported',
 
 function errorText(err: unknown): string {
   return err instanceof Error ? err.message : 'Something went wrong';
+}
+
+/** Not simply the first: a recovered message has a new id but sits at its old time. */
+function newestId(messages: IdentityMessage[]): number {
+  return Math.max(...messages.map((message) => message.id));
 }
 
 function AddIdentityDialog({
@@ -374,6 +386,8 @@ function IdentityPanel({
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [reply, setReply] = useState<ReplyTarget | null>(null);
   const [picking, setPicking] = useState(false);
+  const sweepStatus = useDecryptStatus();
+  const sweep = selectSweepForKey(sweepStatus, key, 'identity');
   // How many to refetch, so an update does not fold away older pages.
   const shownRef = useRef(PAGE_SIZE);
 
@@ -387,7 +401,7 @@ function IdentityPanel({
         setMessages(next);
         setHasOlder(next.length === limit);
         if (next.some((message) => !message.read)) {
-          await api.markIdentityRead(key, next[0].id);
+          await api.markIdentityRead(key, newestId(next));
           notifyIdentitiesChanged();
         }
       } catch (err) {
@@ -401,6 +415,18 @@ function IdentityPanel({
       unsubscribe();
     };
   }, [key]);
+
+  // A sweep may already be running, started before this page was opened.
+  useEffect(() => {
+    let current = true;
+    api.getDecryptStatus().then(
+      (status) => current && primeDecryptStatus(status),
+      (err) => console.error('Failed to fetch decrypt sweep status:', err)
+    );
+    return () => {
+      current = false;
+    };
+  }, []);
 
   const run = async (action: () => Promise<unknown>, failure: string, success?: string) => {
     setBusy(true);
@@ -423,7 +449,23 @@ function IdentityPanel({
       shownRef.current += older.length;
       setMessages((prev) => [...(prev ?? []), ...older]);
       setHasOlder(older.length === PAGE_SIZE);
+      if (older.some((message) => !message.read)) {
+        await api.markIdentityRead(key, newestId(older));
+      }
     }, 'Could not load older messages');
+
+  const retryStored = () =>
+    run(async () => {
+      const result = await api.decryptHistoricalPackets({
+        key_type: 'identity',
+        identity_public_key: key,
+      });
+      if (result.started) {
+        toast.success('Retrying stored packets', { description: result.message });
+      } else {
+        toast.info('Nothing to retry', { description: result.message });
+      }
+    }, 'Could not retry stored packets');
 
   const copy = async (text: string, what: string) => {
     try {
@@ -537,11 +579,22 @@ function IdentityPanel({
               Copy private key
             </Button>
           )}
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={busy || sweepStatus.active !== null}
+            title="Look for messages to this identity among packets heard earlier"
+            onClick={() => void retryStored()}
+          >
+            <KeyRound className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
+            {sweepStatus.active !== null ? 'Decrypt sweep running…' : 'Retry stored packets'}
+          </Button>
           <Button size="sm" variant="outline" onClick={() => setConfirmingDelete(true)}>
             <Trash2 className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
             Delete
           </Button>
         </div>
+        {sweep && <DecryptProgressPanel progress={sweep} compact forKey={key} />}
         <p className="text-xs text-muted-foreground">
           {identity.last_advert_at
             ? `Last advert ${formatDateTime(identity.last_advert_at)}. `

@@ -39,6 +39,7 @@ from app.decoder import (
     parse_packet,
     try_decrypt_dm,
 )
+from app.identities import IdentityKey, StoredMessageRecovery
 from app.models import DecryptSweepProgress, DecryptSweepStatus, DecryptSweepTarget
 from app.region_resolver import resolve_region
 from app.repository import AppSettingsRepository, RawPacketRepository
@@ -62,6 +63,7 @@ STATUS_FAILED = "failed"
 
 KIND_CHANNELS = "channels"
 KIND_CONTACT = "contact"
+KIND_IDENTITY = "identity"
 
 
 @dataclass(frozen=True)
@@ -106,6 +108,7 @@ class _Job:
     total: int
     channel_targets: tuple[ChannelTarget, ...] = ()
     contact_target: ContactTarget | None = None
+    identity_targets: tuple[IdentityKey, ...] = ()
     status: str = STATUS_QUEUED
     processed: int = 0
     decrypted: int = 0
@@ -120,7 +123,16 @@ class _Job:
 
     @property
     def target_count(self) -> int:
-        return len(self.channel_targets) if self.contact_target is None else 1
+        if self.contact_target is not None:
+            return 1
+        return len(self.channel_targets) + len(self.identity_targets)
+
+    def target_kind(self, key: str) -> str:
+        if self.contact_target is not None:
+            return "contact"
+        if any(identity.public_key.hex() == key for identity in self.identity_targets):
+            return "identity"
+        return "channel"
 
     def credit(self, key: str, name: str) -> None:
         self.decrypted += 1
@@ -133,8 +145,8 @@ class _Job:
         Only targets that actually found something are listed: a sweep across
         every known room would otherwise ship a row of zeroes per room on every
         tick, which is both the bulk of the payload and none of the news. A
-        contact sweep is the exception -- it has one target and names it up
-        front, so the UI can tell whose conversation the sweep belongs to.
+        sweep for one contact or one identity is the exception -- it names its
+        target up front, so the UI can tell whom the sweep belongs to.
         ``total`` is taken at submit time, so live traffic during a long sweep
         can push ``processed`` past it -- report the larger of the two rather
         than a bar that reads over 100%.
@@ -150,7 +162,7 @@ class _Job:
             target_count=self.target_count,
             targets=[
                 DecryptSweepTarget(
-                    kind="contact" if self.contact_target is not None else "channel",
+                    kind=self.target_kind(key),
                     key=key,
                     name=self.target_names.get(key, key[:12]),
                     decrypted=found,
@@ -309,7 +321,7 @@ async def _run_job(job: _Job, *, queued: int) -> None:
     if job.contact_target is not None:
         await _scan_for_contact(job, queued=queued)
     else:
-        await _scan_for_channels(job, queued=queued)
+        await _scan_for_channels_and_identities(job, queued=queued)
 
     job.status = STATUS_COMPLETE
     job.finished_at = int(time.time())
@@ -360,8 +372,15 @@ def _index_by_channel_hash(targets: Sequence[ChannelTarget]) -> dict[int, list[C
     return by_hash
 
 
-async def _scan_for_channels(job: _Job, *, queued: int) -> None:
-    known_regions = (await AppSettingsRepository.get()).known_regions
+async def _scan_for_channels_and_identities(job: _Job, *, queued: int) -> None:
+    settings = await AppSettingsRepository.get()
+    known_regions = settings.known_regions
+    recovery = StoredMessageRecovery(job.identity_targets, settings)
+    if job.kind == KIND_IDENTITY:
+        # Named up front, like the one target of a contact sweep.
+        for identity in job.identity_targets:
+            job.per_target.setdefault(identity.public_key.hex(), 0)
+            job.target_names[identity.public_key.hex()] = identity.name
     recovered_at = int(time.time())
     by_hash = _index_by_channel_hash(job.channel_targets)
 
@@ -373,6 +392,17 @@ async def _scan_for_channels(job: _Job, *, queued: int) -> None:
         job.processed += 1
 
         packet_info = parse_packet(packet_data)
+        if (
+            job.identity_targets
+            and packet_info is not None
+            and packet_info.payload_type == PayloadType.TEXT_MESSAGE
+        ):
+            # No event per message: clients refetch the inbox when the sweep ends.
+            found = await recovery.recover(packet_info, packet_timestamp)
+            if found is not None:
+                job.credit(found.public_key.hex(), found.name)
+            await _tick(job, queued=queued)
+            continue
         if (
             packet_info is None
             or packet_info.payload_type != PayloadType.GROUP_TEXT
@@ -488,13 +518,29 @@ def _no_packets(message: str = "No undecrypted packets to process") -> SweepSubm
     )
 
 
-def _channel_job(targets: Sequence[ChannelTarget], label: str | None, total: int) -> _Job:
+def _channel_job(
+    targets: Sequence[ChannelTarget],
+    label: str | None,
+    total: int,
+    identities: Sequence[IdentityKey] = (),
+) -> _Job:
     return _Job(
         job_id=uuid.uuid4().hex[:12],
         kind=KIND_CHANNELS,
         label=label or (targets[0].name if len(targets) == 1 else f"{len(targets)} conversations"),
         total=total,
         channel_targets=tuple(targets),
+        identity_targets=tuple(identities),
+    )
+
+
+def _identity_job(identity: IdentityKey, total: int) -> _Job:
+    return _Job(
+        job_id=uuid.uuid4().hex[:12],
+        kind=KIND_IDENTITY,
+        label=identity.name,
+        total=total,
+        identity_targets=(identity,),
     )
 
 
@@ -532,21 +578,24 @@ async def run_contact_sweep(target: ContactTarget) -> DecryptSweepProgress:
 
 
 async def submit_channel_sweep(
-    targets: Sequence[ChannelTarget], label: str | None = None
+    targets: Sequence[ChannelTarget],
+    label: str | None = None,
+    *,
+    identities: Sequence[IdentityKey] = (),
 ) -> SweepSubmission:
-    """Queue a sweep of every undecrypted packet against ``targets``.
+    """Queue a sweep of every undecrypted packet against ``targets`` and ``identities``.
 
     All keys are tried against each packet in one pass, so adding twenty rooms
     costs one scan, not twenty.
     """
-    if not targets:
+    if not targets and not identities:
         return _no_packets("No channel keys to try")
 
     total = await RawPacketRepository.get_undecrypted_count()
     if total == 0:
         return _no_packets()
 
-    return _runner.submit(_channel_job(targets, label, total))
+    return _runner.submit(_channel_job(targets, label, total, identities))
 
 
 async def submit_contact_sweep(target: ContactTarget) -> SweepSubmission:
@@ -556,6 +605,15 @@ async def submit_contact_sweep(target: ContactTarget) -> SweepSubmission:
         return _no_packets()
 
     return _runner.submit(_contact_job(target, total))
+
+
+async def submit_identity_sweep(identity: IdentityKey) -> SweepSubmission:
+    """Queue a sweep for direct messages sent to one extra identity."""
+    total = await RawPacketRepository.get_undecrypted_count()
+    if total == 0:
+        return _no_packets()
+
+    return _runner.submit(_identity_job(identity, total))
 
 
 def get_status() -> DecryptSweepStatus:

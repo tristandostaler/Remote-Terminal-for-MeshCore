@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { IdentitiesView } from '../components/IdentitiesView';
+import { clearDecryptProgress, recordDecryptProgress } from '../stores/decryptProgressStore';
 import { notifyIdentitiesChanged, useIdentityUnreadCount } from '../stores/identityStore';
 import type { Contact, IdentitiesResponse, Identity, IdentityMessage } from '../types';
 
@@ -15,6 +16,8 @@ const api = vi.hoisted(() => ({
   advertiseIdentity: vi.fn(),
   updateIdentity: vi.fn(),
   sendIdentityMessage: vi.fn(),
+  getDecryptStatus: vi.fn(),
+  decryptHistoricalPackets: vi.fn(),
 }));
 vi.mock('../api', () => ({ api }));
 
@@ -81,6 +84,8 @@ beforeEach(() => {
   Object.values(api).forEach((fn) => fn.mockReset().mockResolvedValue({}));
   api.getIdentities.mockResolvedValue(response());
   api.getIdentityMessages.mockResolvedValue([message()]);
+  api.getDecryptStatus.mockResolvedValue({ active: null, last: null, queued: 0 });
+  clearDecryptProgress();
 });
 
 describe('IdentitiesView', () => {
@@ -92,6 +97,57 @@ describe('IdentitiesView', () => {
     expect(screen.getByText('Acknowledged')).toBeInTheDocument();
     await waitFor(() => expect(api.markIdentityRead).toHaveBeenCalledWith(KEY, 7));
     expect(api.markIdentityRead).toHaveBeenCalledTimes(1);
+  });
+
+  it('retries stored packets for this identity and shows the result', async () => {
+    api.decryptHistoricalPackets.mockResolvedValue({
+      started: true,
+      total_packets: 5,
+      message: '',
+    });
+    render(<IdentitiesView contacts={[]} />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Retry stored packets' }));
+    expect(api.decryptHistoricalPackets).toHaveBeenCalledWith({
+      key_type: 'identity',
+      identity_public_key: KEY,
+    });
+    const progress = {
+      job_id: 'j',
+      kind: 'identity' as const,
+      label: 'Second',
+      status: 'running' as const,
+      total: 5,
+      processed: 1,
+      decrypted: 0,
+      target_count: 1,
+      targets: [{ kind: 'identity' as const, key: KEY, name: 'Second', decrypted: 0 }],
+      started_at: 1,
+      finished_at: null,
+      queued: 0,
+    };
+    act(() => recordDecryptProgress(progress));
+    expect(screen.getByRole('button', { name: /sweep running/ })).toBeDisabled();
+    act(() =>
+      recordDecryptProgress({
+        ...progress,
+        status: 'complete',
+        decrypted: 2,
+        targets: [{ ...progress.targets[0], decrypted: 2 }],
+      })
+    );
+    expect(screen.getByText('Recovered 2 messages here')).toBeInTheDocument();
+  });
+
+  it('marks a recovered message read although it is not listed first', async () => {
+    api.getIdentityMessages.mockResolvedValueOnce([
+      message(),
+      message({ id: 9, text: 'old', received_at: 1000, ack_state: 'recovered', read: false }),
+    ]);
+    render(<IdentitiesView contacts={[]} />);
+    await waitFor(() => expect(api.markIdentityRead).toHaveBeenCalledWith(KEY, 9));
+    api.getIdentityMessages.mockResolvedValue([message({ ack_state: 'recovered' })]);
+    act(() => notifyIdentitiesChanged());
+    expect(await screen.findByText(/Recovered from a stored packet/)).toBeInTheDocument();
   });
 
   it('refetches when a message arrives', async () => {

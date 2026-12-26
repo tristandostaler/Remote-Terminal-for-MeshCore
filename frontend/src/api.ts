@@ -615,16 +615,17 @@ export const api = {
    * radio's exported private key, so only the contact's public key is sent.
    */
   decryptHistoricalPackets: (params: {
-    key_type: 'channel' | 'contact';
+    key_type: 'channel' | 'contact' | 'identity';
     channel_key?: string;
     channel_name?: string;
     contact_public_key?: string;
+    identity_public_key?: string;
   }) =>
     fetchJson<DecryptResult>('/packets/decrypt/historical', {
       method: 'POST',
       body: JSON.stringify(params),
     }),
-  /** Re-try every stored packet against every known channel key, in one pass. */
+  /** Re-try every stored packet against every known channel key and extra identity, in one pass. */
   decryptHistoricalAllChannels: () =>
     fetchJson<DecryptResult>('/packets/decrypt/historical/all-channels', { method: 'POST' }),
   /** Sweep state, for a client that loaded mid-sweep or reconnected. */

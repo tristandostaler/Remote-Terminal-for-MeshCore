@@ -3,6 +3,12 @@
 Only what changed in each Home Assistant version. The full project history is in the
 [main changelog](https://github.com/tristandostaler/Remote-Terminal-for-MeshCore/blob/main/CHANGELOG.md).
 
+## 1.53.0
+
+- **Recover older messages for an identity.** In **Tools → Identities**, **Retry stored packets** looks through everything your radio heard earlier for messages sent to that identity, including from before you added its key. They appear in its inbox at the time they were heard, marked as recovered. Nothing is sent to the people who wrote.
+- **Settings → Database → Retry Decryption With All Keys** now tries your extra identities too, except those that are turned off.
+- Only packets still stored can be recovered, and only from people in your contacts.
+
 ## 1.52.1
 
 - **Chats opens with the tools minimized.** On phones, the list opened from **Chats** (or by swiping from the left edge) now starts with the Tools section minimized, so your conversations come first. **Tools** still opens it with the tools showing.
