@@ -28,6 +28,7 @@ import {
   SETTINGS_SECTION_ORDER,
   type SettingsSection,
 } from './settings/settingsConstants';
+import { useChatsTab } from '../hooks/useChatsTab';
 import { getContrastTextColor, type LocalLabel } from '../utils/localLabel';
 import type { CrackerPanelProps } from './CrackerPanel';
 import type { SearchViewProps } from './SearchView';
@@ -141,6 +142,17 @@ export function AppShell({
     },
     [onSettingsSectionChange, onToggleSettingsView, showSettings]
   );
+
+  const handleChatsTap = useChatsTab({
+    activeConversation: conversationPaneProps.activeConversation,
+    showSettings,
+    channels: sidebarProps.channels,
+    contacts: sidebarProps.contacts,
+    onSelectConversation: sidebarProps.onSelectConversation,
+    onCloseSettingsView,
+    onLeaveSettingsForPage,
+    onOpenList: () => onSidebarOpenChange(true),
+  });
 
   const searchMounted = useRef(false);
   if (conversationPaneProps.activeConversation?.type === 'search') {
@@ -360,11 +372,7 @@ export function AppShell({
         showSettings={showSettings}
         unreadCounts={sidebarProps.unreadCounts}
         mentions={sidebarProps.mentions}
-        onOpenChats={() => {
-          // Closing settings also closes the drawer, so open it afterwards.
-          if (showSettings) onCloseSettingsView();
-          onSidebarOpenChange(true);
-        }}
+        onChatsTap={handleChatsTap}
         onOpenPage={(page) => {
           if (showSettings) onLeaveSettingsForPage();
           sidebarProps.onSelectConversation(page);

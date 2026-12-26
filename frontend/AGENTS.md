@@ -66,6 +66,7 @@ frontend/src/
 │   ├── useContactsAndChannels.ts   # Contact/channel loading, creation, deletion
 │   ├── useBrowserNotifications.ts  # Per-conversation browser notification preferences + dispatch
 │   ├── usePushSubscription.ts      # Web Push subscription lifecycle, per-conversation filters
+│   ├── useChatsTab.ts              # Phone Chats tab: back to the last chat, or open the list
 │   ├── useFaviconBadge.ts          # Browser tab unread badge state
 │   ├── useEntranceSettled.ts       # Defers entrance animation work until layout settles
 │   └── useRememberedServerPassword.ts # Browser-local repeater/room password persistence
@@ -253,7 +254,7 @@ frontend/src/
 - local label banner
 - status bar
 - desktop/mobile sidebar container
-- `MobileTabBar` below 768px: Chats opens the sidebar drawer; leaving settings for a page goes through `handleLeaveSettingsForPage`, never `history.back()`
+- `MobileTabBar` below 768px: Chats returns to the last open chat or tool page, and opens the sidebar drawer when already there (`useChatsTab`); leaving settings for a page goes through `handleLeaveSettingsForPage`, never `history.back()`
 - search/settings surface switching
 - global cracker mount/focus behavior
 - new-message modal and info panes

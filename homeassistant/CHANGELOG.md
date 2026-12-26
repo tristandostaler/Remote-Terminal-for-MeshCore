@@ -3,6 +3,10 @@
 Only what changed in each Home Assistant version. The full project history is in the
 [main changelog](https://github.com/tristandostaler/Remote-Terminal-for-MeshCore/blob/main/CHANGELOG.md).
 
+## 1.51.1
+
+- **Chats goes back to your conversation.** On phones, pressing **Chats** in the bottom bar from Search, Assistant, Map or Settings now returns to the conversation you had open. Press it again to open the list of channels, contacts and tools.
+
 ## 1.51.0
 
 - **New menu at the bottom on phones.** The menu button at the top, just under Home Assistant's own, is gone. A bar along the bottom now has **Chats**, **Search**, **Assistant**, **Map** and **Settings**. **Chats** opens the list of channels, contacts and tools, and shows how many messages are unread. The bar hides while you type. Swiping from the left edge still opens the list, and nothing changes on a computer.

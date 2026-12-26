@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { Map, MessageSquare, Search, Settings, Sparkles } from 'lucide-react';
 
+import { isUnderChatsTab } from '../hooks/useChatsTab';
 import { getTotalUnreadCount } from '../hooks/useFaviconBadge';
 import { useTextEntryActive } from '../hooks/useTextEntryActive';
 import type { Conversation } from '../types';
@@ -11,7 +12,7 @@ interface MobileTabBarProps {
   showSettings: boolean;
   unreadCounts: Record<string, number>;
   mentions: Record<string, boolean>;
-  onOpenChats: () => void;
+  onChatsTap: () => void;
   onOpenPage: (page: Conversation) => void;
   onToggleSettings: () => void;
 }
@@ -26,7 +27,7 @@ export function MobileTabBar({
   showSettings,
   unreadCounts,
   mentions,
-  onOpenChats,
+  onChatsTap,
   onOpenPage,
   onToggleSettings,
 }: MobileTabBarProps) {
@@ -34,8 +35,7 @@ export function MobileTabBar({
   const unread = getTotalUnreadCount(unreadCounts);
   const hasMention = Object.values(mentions).some(Boolean);
   const pageType = showSettings ? undefined : activeType;
-  const onChats =
-    !showSettings && activeType !== 'search' && activeType !== 'assistant' && activeType !== 'map';
+  const onChats = !showSettings && isUnderChatsTab(activeType);
 
   const tab = (
     label: string,
@@ -86,7 +86,7 @@ export function MobileTabBar({
           )}
         </span>,
         onChats,
-        onOpenChats,
+        onChatsTap,
         { ariaLabel: unread > 0 ? `Chats, ${unread} unread` : 'Chats' }
       )}
       {tab('Search', <Search className="h-5 w-5" aria-hidden="true" />, pageType === 'search', () =>

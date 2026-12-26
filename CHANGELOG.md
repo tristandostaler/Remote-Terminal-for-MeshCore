@@ -1,5 +1,6 @@
 ## [Unreleased]
 
+* Change: On phones, **Chats** in the bottom bar returns to the conversation that was open before switching to Search, Assistant, Map or Settings. A second press opens the channel, contact and tool list.
 * Change: **Bottom navigation on phones.** Chats (the channel, contact and tool list, with the unread count), Search, Assistant, Map and Settings are in a bar along the bottom, replacing the menu and Settings buttons at the top, which sat right under Home Assistant's own menu button. The bar hides while typing; wider screens are unchanged.
 * Feature: **Start a conversation from an extra identity** (Tools › Identities › New message). Pick any contact by name or public key; the message goes out as that identity.
 * Feature: **Reply from an extra identity** (Tools › Identities › Reply). The message goes out as that identity, is retried until confirmed, and shows whether it was delivered. Needs companion firmware v1.16.0 or newer; paused while Listen only is on.

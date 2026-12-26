@@ -11,7 +11,7 @@ function renderBar(overrides: Partial<Parameters<typeof MobileTabBar>[0]> = {}) 
     showSettings: false,
     unreadCounts: {},
     mentions: {},
-    onOpenChats: vi.fn(),
+    onChatsTap: vi.fn(),
     onOpenPage: vi.fn(),
     onToggleSettings: vi.fn(),
     ...overrides,
@@ -38,7 +38,7 @@ describe('MobileTabBar', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Map' }));
     fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
 
-    expect(props.onOpenChats).toHaveBeenCalledOnce();
+    expect(props.onChatsTap).toHaveBeenCalledOnce();
     expect(onOpenPage.mock.calls.map(([page]) => page.type)).toEqual([
       'search',
       'assistant',
