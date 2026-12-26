@@ -600,6 +600,8 @@ Web Push allows notifications even when the browser tab is closed. Requires HTTP
 
 ## Styling
 
+Never use `<datalist>`: Android's WebView (the Home Assistant app) draws it see-through and in the wrong place. Use `components/ui/suggest-input.tsx`.
+
 UI styling is mostly utility-class driven (Tailwind-style classes in JSX) plus shared globals in `index.css` and `styles.css`.
 Do not rely on old class-only layout assumptions.
 

@@ -3,6 +3,10 @@
 Only what changed in each Home Assistant version. The full project history is in the
 [main changelog](https://github.com/tristandostaler/Remote-Terminal-for-MeshCore/blob/main/CHANGELOG.md).
 
+## 1.51.2
+
+- **Suggestion lists are readable on phones.** In the Home Assistant app on Android, the list of models in **Assistant → Settings** was see-through and appeared over other text. It now opens right under its field with a solid background, and shows every model even when one is already chosen. You can still type any other model name. The contact picker in bot settings is fixed the same way.
+
 ## 1.51.1
 
 - **Chats goes back to your conversation.** On phones, pressing **Chats** in the bottom bar from Search, Assistant, Map or Settings now returns to the conversation you had open. Press it again to open the list of channels, contacts and tools.
