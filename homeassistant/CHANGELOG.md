@@ -3,6 +3,10 @@
 Only what changed in each Home Assistant version. The full project history is in the
 [main changelog](https://github.com/tristandostaler/Remote-Terminal-for-MeshCore/blob/main/CHANGELOG.md).
 
+## 1.52.1
+
+- **Chats opens with the tools minimized.** On phones, the list opened from **Chats** (or by swiping from the left edge) now starts with the Tools section minimized, so your conversations come first. **Tools** still opens it with the tools showing.
+
 ## 1.52.0
 
 - **Tools in the bottom bar.** On phones, **Tools** replaces **Search**. It opens the left panel with the list of tools showing: packet feed, statistics, bots, identities and the rest. Searching messages is in that list, as **Message Search**.

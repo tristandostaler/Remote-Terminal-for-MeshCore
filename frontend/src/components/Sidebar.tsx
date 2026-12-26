@@ -183,7 +183,7 @@ interface SidebarProps {
   isConversationNotificationsEnabled?: (type: 'channel' | 'contact', id: string) => boolean;
   blockedKeys?: string[];
   blockedNames?: string[];
-  /** Start with Tools expanded, without changing the remembered collapse state. */
+  /** Start with Tools expanded or minimized, ignoring and keeping the remembered state. */
   showTools?: boolean;
 }
 
@@ -213,7 +213,7 @@ export function Sidebar({
   isConversationNotificationsEnabled,
   blockedKeys = [],
   blockedNames = [],
-  showTools = false,
+  showTools,
 }: SidebarProps) {
   const isContactBlocked = useCallback(
     (c: Contact) =>
@@ -227,7 +227,8 @@ export function Sidebar({
   const [sectionSortOrders, setSectionSortOrders] = useState(initialSectionSortOrders);
   const initialCollapsedState = useMemo(loadCollapsedState, []);
   const [toolsCollapsed, setToolsCollapsed] = useState(initialCollapsedState.tools);
-  const [toolsHeldOpen, setToolsHeldOpen] = useState(showTools);
+  const [toolsShownOverride, setToolsShownOverride] = useState(showTools);
+  const toolsHidden = toolsShownOverride === undefined ? toolsCollapsed : !toolsShownOverride;
   const [unreadCollapsed, setUnreadCollapsed] = useState(initialCollapsedState.unread);
   const [favoritesCollapsed, setFavoritesCollapsed] = useState(initialCollapsedState.favorites);
   const [channelsCollapsed, setChannelsCollapsed] = useState(initialCollapsedState.channels);
@@ -1093,11 +1094,11 @@ export function Sidebar({
         {/* Tools */}
         {toolRows.length > 0 && (
           <>
-            {renderSectionHeader('Tools', toolsCollapsed && !toolsHeldOpen, () => {
-              setToolsCollapsed(toolsHeldOpen || !toolsCollapsed);
-              setToolsHeldOpen(false);
+            {renderSectionHeader('Tools', toolsHidden, () => {
+              if (toolsShownOverride === undefined) setToolsCollapsed(!toolsCollapsed);
+              else setToolsShownOverride(!toolsShownOverride);
             })}
-            {(isSearching || toolsHeldOpen || !toolsCollapsed) && toolRows}
+            {(isSearching || !toolsHidden) && toolRows}
           </>
         )}
 

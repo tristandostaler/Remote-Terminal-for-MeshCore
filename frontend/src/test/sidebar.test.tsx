@@ -473,39 +473,49 @@ describe('Sidebar section summaries', () => {
     expect(getRepeatersOrder()).toEqual(['Alpha Relay', 'Zulu Relay']);
   });
 
-  it('shows Tools expanded on request without changing the remembered collapse state', () => {
-    const stored = () =>
-      JSON.parse(localStorage.getItem('remoteterm-sidebar-collapse-state') ?? '{}').tools;
-    localStorage.setItem('remoteterm-sidebar-collapse-state', JSON.stringify({ tools: true }));
-    const props = {
-      contacts: [],
-      channels: [],
-      activeConversation: null,
-      onSelectConversation: vi.fn(),
-      onNewMessage: vi.fn(),
-      lastMessageTimes: {},
-      unreadCounts: {},
-      mentions: {},
-      showCracker: false,
-      crackerRunning: false,
-      onToggleCracker: vi.fn(),
-      onMarkAllRead: vi.fn(),
-    };
+  it.each([
+    [true, true],
+    [true, false],
+    [false, true],
+    [false, false],
+  ])(
+    'with showTools=%s ignores and keeps remembered tools collapsed=%s',
+    (showTools, collapsed) => {
+      const stored = () =>
+        JSON.parse(localStorage.getItem('remoteterm-sidebar-collapse-state') ?? '{}').tools;
+      localStorage.setItem(
+        'remoteterm-sidebar-collapse-state',
+        JSON.stringify({ tools: collapsed })
+      );
+      const props = {
+        contacts: [],
+        channels: [],
+        activeConversation: null,
+        onSelectConversation: vi.fn(),
+        onNewMessage: vi.fn(),
+        lastMessageTimes: {},
+        unreadCounts: {},
+        mentions: {},
+        showCracker: false,
+        crackerRunning: false,
+        onToggleCracker: vi.fn(),
+        onMarkAllRead: vi.fn(),
+      };
 
-    const { unmount } = render(<Sidebar {...props} showTools />);
-    expect(screen.getByText('Packet Feed')).toBeInTheDocument();
-    expect(stored()).toBe(true);
-    fireEvent.click(screen.getByRole('button', { name: 'Tools' }));
-    expect(screen.queryByText('Packet Feed')).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Tools' }));
-    expect(screen.getByText('Packet Feed')).toBeInTheDocument();
-    expect(stored()).toBe(false);
-    unmount();
+      const shown = () => screen.queryByText('Packet Feed') !== null;
+      const { unmount } = render(<Sidebar {...props} showTools={showTools} />);
+      expect(shown()).toBe(showTools);
+      fireEvent.click(screen.getByRole('button', { name: 'Tools' }));
+      expect(shown()).toBe(!showTools);
+      expect(stored()).toBe(collapsed);
+      unmount();
 
-    localStorage.setItem('remoteterm-sidebar-collapse-state', JSON.stringify({ tools: true }));
-    render(<Sidebar {...props} />);
-    expect(screen.queryByText('Packet Feed')).not.toBeInTheDocument();
-  });
+      render(<Sidebar {...props} />);
+      expect(shown()).toBe(!collapsed);
+      fireEvent.click(screen.getByRole('button', { name: 'Tools' }));
+      expect(stored()).toBe(!collapsed);
+    }
+  );
 
   it('sorts room servers like contacts by DM recency first, then advert recency', () => {
     const publicChannel = makeChannel(PUBLIC_CHANNEL_KEY, 'Public');

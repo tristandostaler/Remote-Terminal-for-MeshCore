@@ -117,10 +117,17 @@ export function AppShell({
   channelInfoPaneProps,
   onRepeaterAutoLogin,
 }: AppShellProps) {
+  // The phone drawer opens with Tools expanded from the Tools tab, minimized otherwise.
+  const [drawerShowsTools, setDrawerShowsTools] = useState(false);
+  const openDrawer = (showTools: boolean) => {
+    setDrawerShowsTools(showTools);
+    onSidebarOpenChange(true);
+  };
+
   const swipeHandlers = useSwipeable({
     onSwipedRight: ({ initial }) => {
       if (initial[0] < 30 && !sidebarOpen && window.innerWidth < 768) {
-        onSidebarOpenChange(true);
+        openDrawer(false);
       }
     },
     trackTouch: true,
@@ -151,19 +158,13 @@ export function AppShell({
     onSelectConversation: sidebarProps.onSelectConversation,
     onCloseSettingsView,
     onLeaveSettingsForPage,
-    onOpenList: () => onSidebarOpenChange(true),
+    onOpenList: () => openDrawer(false),
   });
 
-  // The Tools tab opens the same drawer as the Chats tab, with its Tools section expanded.
-  const [drawerShowsTools, setDrawerShowsTools] = useState(false);
-  useEffect(() => {
-    if (!sidebarOpen) setDrawerShowsTools(false);
-  }, [sidebarOpen]);
   const handleToolsTap = () => {
     // Closing settings also closes the drawer, so open it afterwards.
     if (showSettings) onCloseSettingsView();
-    setDrawerShowsTools(true);
-    onSidebarOpenChange(true);
+    openDrawer(true);
   };
 
   const searchMounted = useRef(false);
@@ -293,7 +294,11 @@ export function AppShell({
               {showSettings ? (
                 settingsSidebarContent
               ) : (
-                <Sidebar {...sidebarProps} showTools={drawerShowsTools} />
+                <Sidebar
+                  key={drawerShowsTools ? 'tools' : 'chats'}
+                  {...sidebarProps}
+                  showTools={drawerShowsTools}
+                />
               )}
             </div>
           </SheetContent>
