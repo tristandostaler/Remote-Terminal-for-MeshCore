@@ -340,13 +340,13 @@ class TestInboundHooks:
                 assert twilio_post.text.endswith("<Response></Response>")
 
                 # GET support is deliberately limited to the VoIP.ms callback;
-                # existing bot webhooks remain POST-only. The refusal is a 404
-                # rather than a 405 because the SPA fallback in
-                # `frontend_static.py` registers a catch-all `GET /{path:path}`,
-                # so it -- not the POST-only hook route -- resolves the request.
+                # existing bot webhooks remain POST-only. With a frontend
+                # build present the refusal is a 404, because the SPA fallback in
+                # `frontend_static.py` registers a catch-all `GET /{path:path}`;
+                # without one (as in CI) the POST-only hook route answers 405.
                 # What matters is that the bot is not run.
                 other_get = await client.get("/api/hooks/send", params={"token": "s3cret"})
-                assert other_get.status_code == 404
+                assert other_get.status_code in (404, 405)
         finally:
             bot_engine.remove_bot(bot.id)
 

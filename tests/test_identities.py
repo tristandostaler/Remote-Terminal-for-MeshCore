@@ -38,6 +38,7 @@ class FakeRadio:
         self.reply = OK
         self.commands = self
         self.self_info = {}
+        self.is_connected = True
 
     async def send(self, frame, expected=None, timeout=None):
         self.frames.append(bytes(frame))
@@ -324,8 +325,7 @@ async def test_listen_only_ignores_routes_returned_to_the_other_node(env, client
     assert contact.direct_path_len == -1
 
 
-async def test_listen_only_refuses_adverts_and_can_be_set_when_adding(env, client, monkeypatch):
-    monkeypatch.setattr(type(identities.radio_manager), "require_connected", lambda self: None)
+async def test_listen_only_refuses_adverts_and_can_be_set_when_adding(env, client):
     created = await client.post("/api/identities", json={"name": "Home", "listen_only": True})
     assert created.json()["listen_only"] is True
     key = created.json()["public_key"]

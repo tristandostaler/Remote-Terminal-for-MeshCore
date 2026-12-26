@@ -26,8 +26,9 @@ jobs:
         with:
           enable-cache: true
 
+      # The aeic extra provides numpy, onnxruntime and Pillow, which the typecheck needs.
       - name: Install backend dependencies
-        run: uv sync --dev
+        run: uv sync --dev --extra aeic
 
       - name: Backend lint
         run: uv run ruff check app/ tests/
