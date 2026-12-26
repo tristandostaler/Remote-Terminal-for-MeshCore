@@ -5,6 +5,7 @@ import {
   GitCompareArrows,
   UserSearch,
   Hash,
+  IdCard,
   Map,
   MessageSquare,
   Network,
@@ -74,6 +75,7 @@ interface ToolItem extends Searchable {
     | 'statistics'
     | 'liveCompare'
     | 'ownerOutreach'
+    | 'identities'
     | 'assistant';
 }
 
@@ -122,6 +124,13 @@ const TOOL_ITEMS: ToolItem[] = [
     icon: UserSearch,
     type: 'ownerOutreach',
     searchText: 'owner outreach clock drift contact repeater owners',
+  },
+  {
+    id: 'identities',
+    name: 'Identities',
+    icon: IdCard,
+    type: 'identities',
+    searchText: 'identities private keys multiple second identity inbox',
   },
   {
     id: 'assistant',

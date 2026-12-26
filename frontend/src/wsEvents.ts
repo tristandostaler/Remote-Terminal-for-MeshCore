@@ -4,6 +4,7 @@ import type {
   Contact,
   DecryptSweepProgress,
   HealthStatus,
+  IdentityMessage,
   Message,
   MessagePath,
   MessageSendState,
@@ -63,6 +64,12 @@ export interface DataChangedPayload {
   tool?: string;
 }
 
+/** A DM for an extra identity arrived, or its acknowledgement state changed. */
+export interface IdentityMessagePayload {
+  message: IdentityMessage;
+  is_new: boolean;
+}
+
 export interface ToastPayload {
   message: string;
   details?: string;
@@ -84,6 +91,7 @@ export type KnownWsEvent =
   | { type: 'bot_log'; data: BotLogEntry }
   | { type: 'decrypt_progress'; data: DecryptSweepProgress }
   | { type: 'data_changed'; data: DataChangedPayload }
+  | { type: 'identity_message'; data: IdentityMessagePayload }
   | { type: 'error'; data: ToastPayload }
   | { type: 'success'; data: ToastPayload }
   | { type: 'pong'; data?: null };
@@ -123,6 +131,7 @@ export function parseWsEvent(raw: string): ParsedWsEvent {
     case 'bot_log':
     case 'decrypt_progress':
     case 'data_changed':
+    case 'identity_message':
     case 'error':
     case 'success':
       return {

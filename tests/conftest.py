@@ -52,6 +52,7 @@ async def test_db():
         contact_owner,
         contact_telemetry,
         contacts,
+        identities,
         live_feed,
         messages,
         noise_floor,
@@ -88,6 +89,7 @@ async def test_db():
         virtual_node_clients,
         live_feed,
         contact_owner,
+        identities,
     ]
     originals = [(mod, mod.db) for mod in submodules]
 

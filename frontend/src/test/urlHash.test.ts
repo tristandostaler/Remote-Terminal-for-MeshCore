@@ -93,6 +93,14 @@ describe('parseHashConversation', () => {
     expect(result).toEqual({ type: 'liveCompare', name: 'liveCompare' });
   });
 
+  it('round-trips #identities', () => {
+    window.location.hash = '#identities';
+    expect(parseHashConversation()).toEqual({ type: 'identities', name: 'identities' });
+    expect(getConversationHash({ type: 'identities', id: 'identities', name: 'Identities' })).toBe(
+      '#identities'
+    );
+  });
+
   it('parses #owner-outreach as the owner outreach tool', () => {
     window.location.hash = '#owner-outreach';
 

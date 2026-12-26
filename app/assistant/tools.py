@@ -44,7 +44,13 @@ CONTACT_TYPE_NAMES = {0: "unknown", 1: "client", 2: "repeater", 3: "room", 4: "s
 
 # Paths the generic API tool refuses: the assistant's own endpoints (no
 # recursion, no reading its own API key), private key export, the WebSocket.
-_BLOCKED_API_PREFIXES = ("/api/assistant", "/api/radio/private-key", "/api/ws", "/api/hooks")
+_BLOCKED_API_PREFIXES = (
+    "/api/assistant",
+    "/api/radio/private-key",
+    "/api/identities",
+    "/api/ws",
+    "/api/hooks",
+)
 
 
 class ToolError(Exception):

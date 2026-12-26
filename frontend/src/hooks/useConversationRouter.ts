@@ -48,6 +48,8 @@ function resolveConversationFromHash(
       return { type: 'liveCompare', id: 'liveCompare', name: 'Live Compare' };
     case 'ownerOutreach':
       return { type: 'ownerOutreach', id: 'ownerOutreach', name: 'Owner Outreach' };
+    case 'identities':
+      return { type: 'identities', id: 'identities', name: 'Identities' };
     case 'assistant':
       return { type: 'assistant', id: 'assistant', name: 'Assistant' };
     case 'nodeStats': {
@@ -199,6 +201,11 @@ export function useConversationRouter({
       hasSetDefaultConversation.current = true;
       return;
     }
+    if (hashConv?.type === 'identities') {
+      setActiveConversationState({ type: 'identities', id: 'identities', name: 'Identities' });
+      hasSetDefaultConversation.current = true;
+      return;
+    }
     if (hashConv?.type === 'assistant') {
       setActiveConversationState({ type: 'assistant', id: 'assistant', name: 'Assistant' });
       hasSetDefaultConversation.current = true;
@@ -239,6 +246,7 @@ export function useConversationRouter({
           lastViewed.type === 'statistics' ||
           lastViewed.type === 'liveCompare' ||
           lastViewed.type === 'ownerOutreach' ||
+          lastViewed.type === 'identities' ||
           lastViewed.type === 'assistant')
       ) {
         setActiveConversationState(lastViewed);

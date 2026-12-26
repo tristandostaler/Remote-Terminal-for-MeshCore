@@ -189,6 +189,18 @@ app/
 - ACKs are delivery state, not routing state. Bundled ACKs inside PATH packets still satisfy pending DM sends, but ACK history does not feed contact route learning.
 - DM ACKs are matched from two independent radio emissions, so confirmation does not depend on the radio surfacing a host control frame: (1) the `EventType.ACK`/`SEND_CONFIRMED` host frame via `event_handlers.on_ack`, and (2) the raw RF packet itself via `packet_processor.process_raw_packet`. The packet processor extracts ACK codes both from PATH-return packets (flood replies, ACK embedded in `extra`) and from standalone `PayloadType.ACK` packets (direct replies, 4-byte cleartext payload), feeding both into `apply_dm_ack_code`. This matters for companion firmwares (e.g. pyMC over TCP) that do not reliably emit a separate host ACK frame for direct-routed replies.
 
+### Extra identities
+
+`app/identities.py` receives DMs for keys other than the radio's own. Read its module docstring for the invariants before changing it.
+
+- Hooked in after the radio's identity: `process_raw_packet` offers a TEXT_MESSAGE to the extra identities only when the radio's key did not decrypt it. PATH packets are tried against every key, since a learned route belongs to the radio, not to a key.
+- Storage is `identity_messages`, never `messages`, and such a packet is not reported as decrypted. Bots, push, fanout and the virtual node act as the radio's identity, so a DM for another identity must not reach them.
+- The server builds the acknowledgement, as firmware would: a flooded DM gets a PATH return with the ACK inside, a direct one a bare ACK along `effective_route`. It goes out through `CMD_SEND_RAW_PACKET` (65, companion firmware v1.16.0+; not in `meshcore_py`, so sent as a raw frame). Repeats of one packet are answered once, a sender's retry again.
+- Older firmware answers `ERR_CODE_UNSUPPORTED_CMD`: `radio_manager.raw_packet_unsupported` is set for the connection and messages are marked `unsupported`. Receiving still works.
+- The radio does not report packets over 173 bytes (companion frame size), so the longest DMs never arrive.
+- Private keys are persisted in `identities`. The API returns one only with `MESHCORE_ENABLE_LOCAL_PRIVATE_KEY_EXPORT=true`, and the assistant's generic API tool is blocked from `/api/identities`.
+- Receive-only: there is no send path yet.
+
 ### Repeater settings editor
 
 `app/services/repeater_settings.py` is the single catalog of everything the dashboard can configure on a repeater: the firmware key, the value type and its bounds, and whether the value can be read back. The routers do the CLI round trips; the module itself is pure (validation, formatting, reply parsing) and stays that way.
@@ -602,6 +614,12 @@ Verified against the meshcore firmware (`examples/simple_room_server/MyMesh.cpp`
 - `POST /virtual-node/connections/{peer}/disconnect` — close one connected app's socket
 
 The admin switch is `PATCH /settings` `virtual_node_allow_admin_commands` (default off; read per command by the node; read-only mode overrides it).
+
+### Identities
+- `GET /identities`, `POST /identities`, `PATCH /identities/{public_key}`, `DELETE /identities/{public_key}`
+- `GET /identities/{public_key}/private-key` — env-gated export
+- `POST /identities/{public_key}/advertise` — `flood` true/false
+- `GET /identities/{public_key}/messages`, `POST /identities/{public_key}/mark-read`
 
 ### WebSocket
 - `WS /ws`

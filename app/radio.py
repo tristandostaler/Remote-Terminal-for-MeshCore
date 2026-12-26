@@ -185,6 +185,9 @@ class RadioManager:
         # does not have and go straight to their text fallback. Per connection:
         # cleared below, because the node on the other end of the cable can change.
         self.raw_data_unsupported: bool = False
+        # Same for CMD_SEND_RAW_PACKET (companion firmware v1.16.0+), which extra
+        # identities need to acknowledge and advertise (app/identities.py).
+        self.raw_packet_unsupported: bool = False
         # Set once this node answers ERR_CODE_UNSUPPORTED_CMD to
         # CMD_RUN_CLI_COMMAND, so the settings panel can say "this firmware has
         # no CLI" instead of failing identically on every attempt. Per
@@ -256,6 +259,7 @@ class RadioManager:
         self.path_hash_mode = 0
         self.path_hash_mode_supported = False
         self.raw_data_unsupported = False
+        self.raw_packet_unsupported = False
         self.cli_unsupported = False
         self.repeat_supported = False
         self.repeat_enabled = False

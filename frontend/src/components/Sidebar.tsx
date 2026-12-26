@@ -10,6 +10,7 @@ import {
   ChevronDown,
   ChevronRight,
   GitCompareArrows,
+  IdCard,
   UserSearch,
   LockOpen,
   Logs,
@@ -19,6 +20,8 @@ import {
   SquarePen,
   X,
 } from 'lucide-react';
+
+import { useIdentityUnreadCount } from '../stores/identityStore';
 import {
   CONTACT_TYPE_ROOM,
   CONTACT_TYPE_REPEATER,
@@ -738,6 +741,8 @@ export function Sidebar({
     );
   };
 
+  const identityUnread = useIdentityUnreadCount();
+
   const renderSidebarActionRow = ({
     key,
     active = false,
@@ -920,6 +925,30 @@ export function Sidebar({
               type: 'ownerOutreach',
               id: 'ownerOutreach',
               name: 'Owner Outreach',
+            }),
+        }),
+        renderSidebarActionRow({
+          key: 'tool-identities',
+          active: isActive('identities', 'identities'),
+          icon: <IdCard className="h-4 w-4" />,
+          label: (
+            <>
+              Identities
+              {identityUnread > 0 && (
+                <span
+                  className="ml-1.5 rounded-full bg-primary px-1.5 py-0.5 text-[0.625rem] font-semibold text-primary-foreground"
+                  aria-label={`${identityUnread} unread`}
+                >
+                  {identityUnread}
+                </span>
+              )}
+            </>
+          ),
+          onClick: () =>
+            handleSelectConversation({
+              type: 'identities',
+              id: 'identities',
+              name: 'Identities',
             }),
         }),
         renderSidebarActionRow({

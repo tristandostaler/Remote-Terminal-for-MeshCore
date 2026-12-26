@@ -2991,3 +2991,35 @@ class AssistantTaskUpdateRequest(BaseModel):
     text: str | None = Field(default=None, max_length=1000)
     prompt: str | None = Field(default=None, max_length=8000)
     enabled: bool | None = None
+
+
+class Identity(BaseModel):
+    """An extra MeshCore identity this server receives direct messages for."""
+
+    public_key: str
+    name: str
+    enabled: bool
+    created_at: int
+    last_advert_at: int | None = None
+    message_count: int = 0
+    unread_count: int = 0
+
+
+class IdentityMessage(BaseModel):
+    """A direct message received for an extra identity (never one of the radio's own)."""
+
+    id: int
+    identity_key: str
+    contact_key: str
+    sender_name: str | None = None
+    text: str
+    sender_timestamp: int
+    received_at: int
+    path: str | None = None
+    path_len: int | None = None
+    rssi: int | None = None
+    snr: float | None = None
+    ack_state: Literal["pending", "sent", "failed", "unsupported"] = Field(
+        description="Whether the radio accepted our acknowledgement for transmission"
+    )
+    read: bool = False

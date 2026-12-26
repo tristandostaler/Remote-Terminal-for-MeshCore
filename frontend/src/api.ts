@@ -55,6 +55,9 @@ import type {
   RepeaterSettingsResponse,
   RepeaterSettingsSchemaResponse,
   NodeStatsResponse,
+  IdentitiesResponse,
+  Identity,
+  IdentityMessage,
   OwnerOutreachResponse,
   ContactOwnerInfo,
   ContactOwnerUpdate,
@@ -800,6 +803,38 @@ export const api = {
   /** Guest login + owner-info request now; can take ~20 s over LoRa. */
   refreshContactOwner: (publicKey: string) =>
     fetchJson<ContactOwnerInfo>(`/contacts/${publicKey}/owner/refresh`, { method: 'POST' }),
+
+  // Extra identities (DMs for keys other than the radio's own)
+  getIdentities: () => fetchJson<IdentitiesResponse>('/identities'),
+  createIdentity: (name: string, privateKey?: string) =>
+    fetchJson<Identity>('/identities', {
+      method: 'POST',
+      body: JSON.stringify({ name, private_key: privateKey ?? null }),
+    }),
+  updateIdentity: (publicKey: string, update: { name?: string; enabled?: boolean }) =>
+    fetchJson<Identity>(`/identities/${publicKey}`, {
+      method: 'PATCH',
+      body: JSON.stringify(update),
+    }),
+  deleteIdentity: (publicKey: string) =>
+    fetchJson<{ status: string }>(`/identities/${publicKey}`, { method: 'DELETE' }),
+  getIdentityPrivateKey: (publicKey: string) =>
+    fetchJson<{ private_key: string }>(`/identities/${publicKey}/private-key`),
+  advertiseIdentity: (publicKey: string, flood: boolean) =>
+    fetchJson<Identity>(`/identities/${publicKey}/advertise`, {
+      method: 'POST',
+      body: JSON.stringify({ flood }),
+    }),
+  getIdentityMessages: (publicKey: string, options: { limit: number; beforeId?: number }) =>
+    fetchJson<IdentityMessage[]>(
+      `/identities/${publicKey}/messages?limit=${options.limit}` +
+        (options.beforeId === undefined ? '' : `&before_id=${options.beforeId}`)
+    ),
+  markIdentityRead: (publicKey: string, upToId: number) =>
+    fetchJson<{ status: string }>(`/identities/${publicKey}/mark-read`, {
+      method: 'POST',
+      body: JSON.stringify({ up_to_id: upToId }),
+    }),
 
   getOwnerOutreach: (signal?: AbortSignal) =>
     fetchJson<OwnerOutreachResponse>('/contacts/owner-outreach', { signal }),

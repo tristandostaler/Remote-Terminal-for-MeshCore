@@ -3,6 +3,13 @@
 Only what changed in each Home Assistant version. The full project history is in the
 [main changelog](https://github.com/tristandostaler/Remote-Terminal-for-MeshCore/blob/main/CHANGELOG.md).
 
+## 1.47.0
+
+- **Receive direct messages for more than one identity.** Open **Tools → Identities**, add an identity (a new key, or one you already have) and send its advert so people can add it. Messages sent to it appear there with an unread count, separate from your normal conversations, and are acknowledged so the sender sees them as delivered.
+- Acknowledging and advertising need companion firmware **v1.16.0 or newer** on the radio. Replying from an extra identity is not available yet.
+- Messages over about 155 characters to an extra identity (about 139 when they travel far) may never arrive, because the radio does not pass packets that long to the app.
+- The private keys of extra identities are saved in RemoteTerm's database, so your Home Assistant backups contain them.
+
 ## 1.46.1
 
 - **The tinyllm bot can point to your other bots.** `ask weather in Montreal` now replies `send: wx Montreal` instead of making up a forecast. The AI model decides: `ask how does weather work` still gets its own answer. It knows the bots you have turned on, your own included, in English and French. Small models sometimes miss; Qwen3 with **Thinking** on chooses best. To turn it off: Bots → tinyllm → Settings → **Let the model point to other bots**.

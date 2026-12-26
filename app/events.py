@@ -12,6 +12,7 @@ from app.models import (
     Channel,
     Contact,
     DecryptSweepProgress,
+    IdentityMessage,
     Message,
     MessagePath,
     RawPacketBroadcast,
@@ -33,6 +34,7 @@ WsEventType = Literal[
     "bot_log",
     "decrypt_progress",
     "data_changed",
+    "identity_message",
     "error",
     "success",
 ]
@@ -69,6 +71,13 @@ class DataChangedPayload(TypedDict):
     tool: NotRequired[str]
 
 
+class IdentityMessagePayload(TypedDict):
+    """A DM for an extra identity arrived, or its acknowledgement state changed."""
+
+    message: IdentityMessage
+    is_new: bool
+
+
 class ToastPayload(TypedDict):
     message: str
     details: NotRequired[str]
@@ -87,6 +96,7 @@ _PAYLOAD_ADAPTERS: dict[WsEventType, TypeAdapter[Any]] = {
     "bot_log": TypeAdapter(BotLogEntry),
     "decrypt_progress": TypeAdapter(DecryptSweepProgress),
     "data_changed": TypeAdapter(DataChangedPayload),
+    "identity_message": TypeAdapter(IdentityMessagePayload),
     "error": TypeAdapter(ToastPayload),
     "success": TypeAdapter(ToastPayload),
 }

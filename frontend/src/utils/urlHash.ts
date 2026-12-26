@@ -17,6 +17,7 @@ interface ParsedHashConversation {
     | 'nodeStats'
     | 'liveCompare'
     | 'ownerOutreach'
+    | 'identities'
     | 'assistant';
   /** Conversation identity token (channel key or contact public key, or legacy name token) */
   name: string;
@@ -82,6 +83,10 @@ export function parseHashConversation(): ParsedHashConversation | null {
 
   if (hash === 'owner-outreach') {
     return { type: 'ownerOutreach', name: 'ownerOutreach' };
+  }
+
+  if (hash === 'identities') {
+    return { type: 'identities', name: 'identities' };
   }
 
   if (hash === 'assistant') {
@@ -213,6 +218,7 @@ export function getConversationHash(conv: Conversation | null): string {
   if (conv.type === 'statistics') return '#statistics';
   if (conv.type === 'liveCompare') return '#live-compare';
   if (conv.type === 'ownerOutreach') return '#owner-outreach';
+  if (conv.type === 'identities') return '#identities';
   if (conv.type === 'assistant') return '#assistant';
   if (conv.type === 'bots') {
     return conv.botId ? `#bots/${encodeURIComponent(conv.botId)}` : '#bots';

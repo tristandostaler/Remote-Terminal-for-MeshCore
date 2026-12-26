@@ -16,6 +16,7 @@ from app.repository.contacts import (
     ContactRepository,
 )
 from app.repository.fanout import FanoutConfigRepository
+from app.repository.identities import IdentityRepository
 from app.repository.image import ImageRepository
 from app.repository.live_feed import LiveFeedRepository
 from app.repository.messages import MessageRepository
@@ -47,6 +48,7 @@ __all__ = [
     "ContactRepository",
     "FanoutConfigRepository",
     "AeicImageRepository",
+    "IdentityRepository",
     "ImageRepository",
     "LiveFeedRepository",
     "MessageRepository",

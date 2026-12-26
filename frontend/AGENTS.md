@@ -406,6 +406,7 @@ Supported routes:
 - `#statistics`
 - `#live-compare`
 - `#owner-outreach`
+- `#identities`
 - `#node-stats/{publicKey}`
 - `#node-stats/{publicKey}/{label}`
 - `#settings/{section}`
@@ -667,6 +668,10 @@ Rules the page depends on:
 - **Headings read from `stats.window`**, not the pending selection — the previous snapshot stays on screen while a wider window loads, and a heading that changes before its numbers do is a lie. Same rule as `StatisticsView`.
 - **The header prefers the live contact** over the payload's name, so a WebSocket rename shows up immediately; the payload is a snapshot from whenever the request went out.
 - **Deep links resolve without contacts.** `useConversationRouter` sets the conversation from the hash token alone rather than waiting for the contact list, because the page fetches by key and the backend accepts a prefix. Back goes to the node's own conversation rather than browser history, which a cold deep link does not have.
+
+### Identities
+
+`IdentitiesView.tsx` (conversation type `identities`, `#identities`, sidebar › Tools and the command palette) manages extra identities and shows the DMs received for each. These messages are not `Message`s and never enter App's conversation state: `identity_message` WebSocket events only signal `stores/identityStore.ts`, and the view and the sidebar badge refetch. There is no composer on purpose; see `app/AGENTS.md` § "Extra identities".
 
 ### Owner section and Owner Outreach
 

@@ -16,6 +16,7 @@ import logging
 import time
 from itertools import count
 
+from app import identities
 from app.decoder import (
     DecryptedDirectMessage,
     PacketInfo,
@@ -315,6 +316,17 @@ async def process_raw_packet(
         )
         if decrypt_result:
             result.update(decrypt_result)
+        elif packet_info is not None:
+            # Not for the radio's own identity. Deliberately not reported as
+            # decrypted: the packet broadcast also feeds bots and integrations.
+            await identities.process_direct_message(
+                raw_bytes,
+                packet_info,
+                packet_hash=pkt_hash,
+                received_at=ts,
+                rssi=rssi,
+                snr=snr,
+            )
 
     elif payload_type == PayloadType.GROUP_DATA:
         decrypt_result = await _process_group_data(raw_bytes, snr=snr)
@@ -826,13 +838,17 @@ async def _process_path_packet(
     timestamp: int,
     packet_info: PacketInfo | None,
 ) -> None:
-    """Process a PATH packet and update the learned direct route."""
-    if not has_private_key():
-        return
+    """Process a PATH packet and update the learned direct route.
 
+    A route belongs to the radio, not to a key, so one returned to an extra
+    identity (after we answered its flooded DM) is just as valid.
+    """
+    keys = [(key.private_key, key.public_key) for key in identities.active_identities()]
     private_key = get_private_key()
     our_public_key = get_public_key()
-    if private_key is None or our_public_key is None:
+    if private_key is not None and our_public_key is not None:
+        keys.insert(0, (private_key, our_public_key))
+    if not keys:
         return
 
     if packet_info is None:
@@ -840,11 +856,10 @@ async def _process_path_packet(
     if packet_info is None or packet_info.payload is None or len(packet_info.payload) < 4:
         return
 
-    dest_hash = format(packet_info.payload[0], "02x").lower()
-    src_hash = format(packet_info.payload[1], "02x").lower()
-    our_first_byte = format(our_public_key[0], "02x").lower()
-    if dest_hash != our_first_byte:
+    keys = [key for key in keys if key[1][0] == packet_info.payload[0]]
+    if not keys:
         return
+    src_hash = format(packet_info.payload[1], "02x").lower()
 
     candidate_contacts = await ContactRepository.get_by_pubkey_first_byte(src_hash)
     if not candidate_contacts:
@@ -859,12 +874,16 @@ async def _process_path_packet(
         except ValueError:
             continue
 
-        result = try_decrypt_path(
-            raw_packet=raw_bytes,
-            our_private_key=private_key,
-            their_public_key=contact_public_key,
-            our_public_key=our_public_key,
-        )
+        result = None
+        for our_private, our_public in keys:
+            result = try_decrypt_path(
+                raw_packet=raw_bytes,
+                our_private_key=our_private,
+                their_public_key=contact_public_key,
+                our_public_key=our_public,
+            )
+            if result is not None:
+                break
         if result is None:
             continue
 

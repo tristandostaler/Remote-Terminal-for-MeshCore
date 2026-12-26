@@ -40,6 +40,9 @@ const StatisticsView = lazy(() =>
 const AssistantView = lazy(() =>
   import('./assistant/AssistantView').then((m) => ({ default: m.AssistantView }))
 );
+const IdentitiesView = lazy(() =>
+  import('./IdentitiesView').then((m) => ({ default: m.IdentitiesView }))
+);
 const OwnerOutreachView = lazy(() =>
   import('./OwnerOutreachView').then((m) => ({ default: m.OwnerOutreachView }))
 );
@@ -385,6 +388,14 @@ export function ConversationPane({
     return (
       <Suspense fallback={<LoadingPane label="Loading assistant..." />}>
         <AssistantView channels={channels} contacts={contacts} />
+      </Suspense>
+    );
+  }
+
+  if (activeConversation.type === 'identities') {
+    return (
+      <Suspense fallback={<LoadingPane label="Loading identities..." />}>
+        <IdentitiesView contacts={contacts} />
       </Suspense>
     );
   }

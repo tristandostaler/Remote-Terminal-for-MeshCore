@@ -629,6 +629,8 @@ type ConversationType =
   | 'liveCompare'
   /** Nodes whose owner is worth telling about a problem (drifting clocks). */
   | 'ownerOutreach'
+  /** Direct messages received for keys other than the radio's own. */
+  | 'identities'
   /** AI assistant chat, scheduled tasks and provider settings. */
   | 'assistant';
 
@@ -1628,6 +1630,40 @@ export interface ContactOwnerUpdate {
   notes?: string;
   /** true stamps notified_at with now, false clears it. */
   notified?: boolean;
+}
+
+/** An extra MeshCore identity this server receives direct messages for. */
+export interface Identity {
+  public_key: string;
+  name: string;
+  enabled: boolean;
+  created_at: number;
+  last_advert_at: number | null;
+  message_count: number;
+  unread_count: number;
+}
+
+export interface IdentitiesResponse {
+  identities: Identity[];
+  /** The connected radio cannot acknowledge or advertise (firmware < v1.16.0). */
+  raw_packet_unsupported: boolean;
+  key_export_enabled: boolean;
+}
+
+export interface IdentityMessage {
+  id: number;
+  identity_key: string;
+  contact_key: string;
+  sender_name: string | null;
+  text: string;
+  sender_timestamp: number;
+  received_at: number;
+  path: string | null;
+  path_len: number | null;
+  rssi: number | null;
+  snr: number | null;
+  ack_state: 'pending' | 'sent' | 'failed' | 'unsupported';
+  read: boolean;
 }
 
 export interface OwnerOutreachItem {

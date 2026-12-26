@@ -86,6 +86,9 @@ from app.routers import (
     ws,
 )
 from app.routers import (
+    identities as identities_router,
+)
+from app.routers import (
     virtual_node as virtual_node_router,
 )
 from app.security import add_optional_basic_auth_middleware
@@ -180,6 +183,14 @@ async def lifespan(app: FastAPI):
         aeic_service.ensure_send_half_installed()
     except Exception:
         logger.warning("Could not start the AEIC send-half download", exc_info=True)
+
+    # Extra identities: keys must be in memory before the radio reports packets.
+    from app import identities
+
+    try:
+        await identities.reload()
+    except Exception:
+        logger.exception("Failed to load extra identities")
 
     # Virtual companion node (TCP, MeshCore companion protocol) for other apps.
     # Independent of the radio: it serves cached state while the radio is down.
@@ -304,6 +315,7 @@ app.include_router(images.router, prefix="/api")
 app.include_router(aeic_images.router, prefix="/api")
 app.include_router(unsupported_media.router, prefix="/api")
 app.include_router(virtual_node_router.router, prefix="/api")
+app.include_router(identities_router.router, prefix="/api")
 app.include_router(ws.router, prefix="/api")
 
 # Serve frontend static files in production

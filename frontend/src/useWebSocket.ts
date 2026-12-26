@@ -4,6 +4,7 @@ import type {
   Channel,
   DecryptSweepProgress,
   HealthStatus,
+  IdentityMessage,
   Contact,
   Message,
   MessagePath,
@@ -11,9 +12,11 @@ import type {
 } from './types';
 import { recordBotLog } from './stores/botLogStore';
 import { recordDecryptProgress } from './stores/decryptProgressStore';
+import { notifyIdentitiesChanged } from './stores/identityStore';
 import { parseWsEvent } from './wsEvents';
 import type {
   DataChangedPayload,
+  IdentityMessagePayload,
   MessageDeletedPayload,
   MessageReactionPayload,
   MessageStatusPayload,
@@ -50,6 +53,8 @@ export interface UseWebSocketOptions {
   onDecryptProgress?: (progress: DecryptSweepProgress) => void;
   /** Server state changed in a way no specific event describes: refetch. */
   onDataChanged?: (payload: DataChangedPayload) => void;
+  /** A DM for an extra identity arrived. */
+  onIdentityMessage?: (message: IdentityMessage) => void;
   onError?: (error: ErrorEvent) => void;
   onSuccess?: (success: SuccessEvent) => void;
   onReconnect?: () => void;
@@ -91,6 +96,7 @@ export function useWebSocket(options: UseWebSocketOptions) {
       }
       if (hasConnectedRef.current) {
         optionsRef.current.onReconnect?.();
+        notifyIdentitiesChanged();
       }
       hasConnectedRef.current = true;
     };
@@ -170,6 +176,12 @@ export function useWebSocket(options: UseWebSocketOptions) {
           case 'data_changed':
             handlers.onDataChanged?.(msg.data as DataChangedPayload);
             break;
+          case 'identity_message': {
+            const payload = msg.data as IdentityMessagePayload;
+            notifyIdentitiesChanged();
+            if (payload.is_new) handlers.onIdentityMessage?.(payload.message);
+            break;
+          }
           case 'message_acked': {
             const ackData = msg.data as {
               message_id: number;

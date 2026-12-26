@@ -345,6 +345,12 @@ export function useRealtimeAppState({
       onMessageReaction: (payload) => {
         receiveMessageReactions(payload.message_id, payload.reactions);
       },
+      onIdentityMessage: (message) => {
+        toast.info(
+          `Message for another identity from ${message.sender_name || message.contact_key.slice(0, 12)}`,
+          { description: message.text }
+        );
+      },
       onDataChanged: () => {
         refreshAfterExternalChange();
       },

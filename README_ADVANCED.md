@@ -39,6 +39,8 @@ If room sends appear to be using the wrong channel slot or another client is cha
 
 Import via `PUT /api/radio/private-key` is always available regardless of this setting — it is write-only and does not expose key material.
 
+The private keys of extra identities (Tools → Identities) are different: they are stored in the database, because there is no radio to read them from again. Protect database backups accordingly. The same switch enables `GET /api/identities/{public_key}/private-key` and a **Copy private key** button on that page.
+
 The Radio Settings config export/import feature uses these endpoints. When export is disabled, config exports will omit the private key and show a notice.
 
 ## Contact Loading Issues
