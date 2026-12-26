@@ -3,6 +3,11 @@
 Only what changed in each Home Assistant version. The full project history is in the
 [main changelog](https://github.com/tristandostaler/Remote-Terminal-for-MeshCore/blob/main/CHANGELOG.md).
 
+## 1.50.0
+
+- **Start a conversation from an extra identity.** In **Tools → Identities**, press **New message**, pick one of your contacts by name or public key, and write. Until now you could only answer people who had written to that identity first.
+- The other person's app only accepts messages from its own contacts, so send that identity's advert first (or give them its public key). The page reminds you when someone has not written to that identity yet.
+
 ## 1.49.0
 
 - **Reply from an extra identity.** In **Tools → Identities**, press **Reply** under a message. The answer goes out as that identity, not as your radio's own, and shows whether it was delivered. When no confirmation comes back it is sent again automatically, up to 4 times in all, or fewer if your message retry setting is lower.

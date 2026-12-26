@@ -671,7 +671,7 @@ Rules the page depends on:
 
 ### Identities
 
-`IdentitiesView.tsx` (conversation type `identities`, `#identities`, sidebar › Tools and the command palette) manages extra identities and shows the DMs to and from each. These messages are not `Message`s and never enter App's conversation state: `identity_message` WebSocket events only signal `stores/identityStore.ts`, and the view and the sidebar badge refetch. Its reply composer is separate from `MessageInput` on purpose, since that one sends as the radio's own identity; see `app/AGENTS.md` § "Extra identities".
+`IdentitiesView.tsx` (conversation type `identities`, `#identities`, sidebar › Tools and the command palette) manages extra identities and shows the DMs to and from each. These messages are not `Message`s and never enter App's conversation state: `identity_message` WebSocket events only signal `stores/identityStore.ts`, and the view and the sidebar badge refetch. **New message** picks a recipient among people with a full key (no repeaters, rooms, sensors or this radio's own identities), then opens the same composer as **Reply**. That composer is separate from `MessageInput` on purpose, since that one sends as the radio's own identity; see `app/AGENTS.md` § "Extra identities".
 
 ### Owner section and Owner Outreach
 
