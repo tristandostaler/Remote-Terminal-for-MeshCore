@@ -8,6 +8,10 @@ Only what changed in each Home Assistant version. The full project history is in
 - **Tools in the bottom bar.** On phones, **Tools** replaces **Search**. It opens the left panel with the list of tools showing: packet feed, statistics, bots, identities and the rest. Searching messages is in that list, as **Message Search**.
 - **Chats** now always returns to your last conversation, including from a tool page.
 
+## 1.51.2
+
+- **Suggestion lists are readable on phones.** In the Home Assistant app on Android, the list of models in **Assistant → Settings** was see-through and appeared over other text. It now opens right under its field with a solid background, and shows every model even when one is already chosen. You can still type any other model name. The contact picker in bot settings is fixed the same way.
+
 ## 1.51.1
 
 - **Chats goes back to your conversation.** On phones, pressing **Chats** in the bottom bar from Search, Assistant, Map or Settings now returns to the conversation you had open. Press it again to open the list of channels, contacts and tools.

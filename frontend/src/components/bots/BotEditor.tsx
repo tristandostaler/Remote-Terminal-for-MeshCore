@@ -15,6 +15,7 @@ import type {
 } from '../../types';
 import { Button } from '../ui/button';
 import { Input } from '../ui/input';
+import { SuggestInput } from '../ui/suggest-input';
 import { toast } from '../ui/sonner';
 import {
   isUnjoinedChannel,
@@ -201,7 +202,10 @@ function ContactListField({
   const [error, setError] = useState<string | null>(null);
   const entries = contactListEntries(value ?? field.default);
   const inputId = `bot-setting-${field.key}`;
-  const listId = `${inputId}-contacts`;
+  const contactSuggestions = useMemo(
+    () => contacts.map((c) => ({ value: c.public_key, label: c.name || undefined })),
+    [contacts]
+  );
 
   const nameOf = (entry: string) => {
     if (entry === '*') return 'Every contact';
@@ -227,13 +231,13 @@ function ContactListField({
         {field.label}
       </label>
       <div className="flex gap-2">
-        <Input
+        <SuggestInput
           id={inputId}
-          list={listId}
+          suggestions={contactSuggestions}
           value={draft}
           placeholder="Public key, or pick a contact"
-          onChange={(e) => {
-            setDraft(e.target.value);
+          onValueChange={(next) => {
+            setDraft(next);
             setError(null);
           }}
           onKeyDown={(e) => {
@@ -244,13 +248,6 @@ function ContactListField({
           }}
           className="h-8 font-mono text-[0.8125rem]"
         />
-        <datalist id={listId}>
-          {contacts.map((contact) => (
-            <option key={contact.public_key} value={contact.public_key}>
-              {contact.name || contact.public_key.slice(0, 12)}
-            </option>
-          ))}
-        </datalist>
         <Button type="button" variant="outline" size="sm" className="h-8 shrink-0" onClick={add}>
           <Plus className="h-3.5 w-3.5 mr-1" />
           Add

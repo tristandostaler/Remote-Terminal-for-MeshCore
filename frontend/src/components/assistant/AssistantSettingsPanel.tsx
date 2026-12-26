@@ -11,6 +11,7 @@ import type {
 } from '../../types';
 import { Button } from '../ui/button';
 import { Input } from '../ui/input';
+import { SuggestInput } from '../ui/suggest-input';
 import { Label } from '../ui/label';
 import { Switch } from '../ui/switch';
 import { toast } from '../ui/sonner';
@@ -24,22 +25,22 @@ const PROVIDERS: { id: AssistantProvider; name: string; detail: string }[] = [
 ];
 
 const MODEL_SUGGESTIONS = [
-  { id: 'claude-opus-5-5', label: 'Claude Opus 5.5 (default)' },
-  { id: 'claude-sonnet-5-5', label: 'Claude Sonnet 5.5 (faster, cheaper)' },
-  { id: 'claude-haiku-5-5', label: 'Claude Haiku 5.5 (fastest, cheapest)' },
-  { id: 'claude-fable-5-2', label: 'Claude Fable 5.2 (most capable, priciest)' },
+  { value: 'claude-opus-5-5', label: 'Claude Opus 5.5 (default)' },
+  { value: 'claude-sonnet-5-5', label: 'Claude Sonnet 5.5 (faster, cheaper)' },
+  { value: 'claude-haiku-5-5', label: 'Claude Haiku 5.5 (fastest, cheapest)' },
+  { value: 'claude-fable-5-2', label: 'Claude Fable 5.2 (most capable, priciest)' },
 ];
 
 const DEEPSEEK_MODEL_SUGGESTIONS = [
-  { id: 'deepseek-v4-pro', label: 'DeepSeek V4 Pro (default)' },
-  { id: 'deepseek-flash', label: 'DeepSeek Flash (faster, cheaper)' },
+  { value: 'deepseek-v4-pro', label: 'DeepSeek V4 Pro (default)' },
+  { value: 'deepseek-flash', label: 'DeepSeek Flash (faster, cheaper)' },
 ];
 
 const GEMINI_MODEL_SUGGESTIONS = [
-  { id: 'gemini-3.8-flash', label: 'Gemini 3.8 Flash (default, free tier)' },
-  { id: 'gemini-4-hydrogen', label: 'Gemini 4 Hydrogen' },
-  { id: 'gemini-flash-lite-latest', label: 'Gemini Flash-Lite (fastest, highest free quota)' },
-  { id: 'gemini-pro-latest', label: 'Gemini Pro (paid tier)' },
+  { value: 'gemini-3.8-flash', label: 'Gemini 3.8 Flash (default, free tier)' },
+  { value: 'gemini-4-hydrogen', label: 'Gemini 4 Hydrogen' },
+  { value: 'gemini-flash-lite-latest', label: 'Gemini Flash-Lite (fastest, highest free quota)' },
+  { value: 'gemini-pro-latest', label: 'Gemini Pro (paid tier)' },
 ];
 
 const EFFORTS: { id: AssistantEffort; label: string }[] = [
@@ -360,19 +361,12 @@ export function AssistantSettingsPanel({
             <>
               <div className="space-y-1.5">
                 <Label htmlFor="assistant-model">Model</Label>
-                <Input
+                <SuggestInput
                   id="assistant-model"
-                  list="assistant-model-suggestions"
                   value={model}
-                  onChange={(e) => setModel(e.target.value)}
+                  onValueChange={setModel}
+                  suggestions={MODEL_SUGGESTIONS}
                 />
-                <datalist id="assistant-model-suggestions">
-                  {MODEL_SUGGESTIONS.map((m) => (
-                    <option key={m.id} value={m.id}>
-                      {m.label}
-                    </option>
-                  ))}
-                </datalist>
               </div>
               {effortField}
             </>
@@ -380,19 +374,12 @@ export function AssistantSettingsPanel({
             <>
               <div className="space-y-1.5">
                 <Label htmlFor="assistant-gemini-model">Model</Label>
-                <Input
+                <SuggestInput
                   id="assistant-gemini-model"
-                  list="assistant-gemini-model-suggestions"
                   value={geminiModel}
-                  onChange={(e) => setGeminiModel(e.target.value)}
+                  onValueChange={setGeminiModel}
+                  suggestions={GEMINI_MODEL_SUGGESTIONS}
                 />
-                <datalist id="assistant-gemini-model-suggestions">
-                  {GEMINI_MODEL_SUGGESTIONS.map((m) => (
-                    <option key={m.id} value={m.id}>
-                      {m.label}
-                    </option>
-                  ))}
-                </datalist>
                 <p className="text-xs text-muted-foreground">
                   Which models are free changes over time; Google AI Studio shows the current list
                   and your quota. On Gemini, Extra high and Max effort act as High.
@@ -403,19 +390,12 @@ export function AssistantSettingsPanel({
           ) : (
             <div className="space-y-1.5">
               <Label htmlFor="assistant-deepseek-model">Model</Label>
-              <Input
+              <SuggestInput
                 id="assistant-deepseek-model"
-                list="assistant-deepseek-model-suggestions"
                 value={deepseekModel}
-                onChange={(e) => setDeepseekModel(e.target.value)}
+                onValueChange={setDeepseekModel}
+                suggestions={DEEPSEEK_MODEL_SUGGESTIONS}
               />
-              <datalist id="assistant-deepseek-model-suggestions">
-                {DEEPSEEK_MODEL_SUGGESTIONS.map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {m.label}
-                  </option>
-                ))}
-              </datalist>
               <p className="text-xs text-muted-foreground">
                 DeepSeek models think before answering on their own; there is no effort setting.
               </p>
