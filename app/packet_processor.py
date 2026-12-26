@@ -841,9 +841,14 @@ async def _process_path_packet(
     """Process a PATH packet and update the learned direct route.
 
     A route belongs to the radio, not to a key, so one returned to an extra
-    identity (after we answered its flooded DM) is just as valid.
+    identity (after we answered its flooded DM) is just as valid. Not so for a
+    listen-only one: the node that answers with that key is somewhere else.
     """
-    keys = [(key.private_key, key.public_key) for key in identities.active_identities()]
+    keys = [
+        (key.private_key, key.public_key)
+        for key in identities.active_identities()
+        if not key.listen_only
+    ]
     private_key = get_private_key()
     our_public_key = get_public_key()
     if private_key is not None and our_public_key is not None:

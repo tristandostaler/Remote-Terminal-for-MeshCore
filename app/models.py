@@ -2999,6 +2999,10 @@ class Identity(BaseModel):
     public_key: str
     name: str
     enabled: bool
+    listen_only: bool = Field(
+        default=False,
+        description="Receive without acknowledging or advertising: another node holds this key",
+    )
     created_at: int
     last_advert_at: int | None = None
     message_count: int = 0
@@ -3019,7 +3023,7 @@ class IdentityMessage(BaseModel):
     path_len: int | None = None
     rssi: int | None = None
     snr: float | None = None
-    ack_state: Literal["pending", "sent", "failed", "unsupported"] = Field(
+    ack_state: Literal["pending", "sent", "failed", "unsupported", "listen_only"] = Field(
         description="Whether the radio accepted our acknowledgement for transmission"
     )
     read: bool = False

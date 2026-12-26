@@ -1637,6 +1637,8 @@ export interface Identity {
   public_key: string;
   name: string;
   enabled: boolean;
+  /** Receives without acknowledging or advertising: another node holds this key. */
+  listen_only: boolean;
   created_at: number;
   last_advert_at: number | null;
   message_count: number;
@@ -1662,7 +1664,7 @@ export interface IdentityMessage {
   path_len: number | null;
   rssi: number | null;
   snr: number | null;
-  ack_state: 'pending' | 'sent' | 'failed' | 'unsupported';
+  ack_state: 'pending' | 'sent' | 'failed' | 'unsupported' | 'listen_only';
   read: boolean;
 }
 

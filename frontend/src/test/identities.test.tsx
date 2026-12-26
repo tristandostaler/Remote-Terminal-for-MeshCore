@@ -24,6 +24,7 @@ function identity(overrides: Partial<Identity> = {}): Identity {
     public_key: KEY,
     name: 'Second',
     enabled: true,
+    listen_only: false,
     created_at: 1,
     last_advert_at: null,
     message_count: 1,
@@ -100,7 +101,23 @@ describe('IdentitiesView', () => {
     const dialog = await screen.findByRole('dialog');
     await userEvent.type(within(dialog).getByLabelText('Name'), 'Second');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Add' }));
-    await waitFor(() => expect(api.createIdentity).toHaveBeenCalledWith('Second', undefined));
+    await waitFor(() =>
+      expect(api.createIdentity).toHaveBeenCalledWith('Second', undefined, false)
+    );
+  });
+
+  it('listen only pauses adverts and keeps showing messages', async () => {
+    render(<IdentitiesView contacts={[]} />);
+    const toggle = await screen.findByRole('switch', { name: 'Listen only for Second' });
+    api.getIdentities.mockResolvedValue(
+      response({ identities: [identity({ listen_only: true })] })
+    );
+    api.getIdentityMessages.mockResolvedValue([message({ ack_state: 'listen_only' })]);
+    await userEvent.click(toggle);
+    expect(api.updateIdentity).toHaveBeenCalledWith(KEY, { listen_only: true });
+    expect(await screen.findByText(/left for your other node/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Advertise to mesh' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Advertise nearby' })).toBeDisabled();
   });
 
   it('deletes only after confirmation', async () => {

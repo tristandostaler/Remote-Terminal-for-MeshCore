@@ -288,3 +288,46 @@ async def test_api_inbox_and_read_state(env, client):
     assert (await client.get("/api/identities")).json()["identities"][0]["unread_count"] == 1
     await client.delete(base)
     assert await inbox(env) == []
+
+
+async def set_listen_only(client, env, value):
+    return await client.patch(f"/api/identities/{env.extra_pub.hex()}", json={"listen_only": value})
+
+
+async def test_listen_only_receives_but_transmits_nothing(env, client):
+    assert (await set_listen_only(client, env, True)).json()["listen_only"] is True
+    await receive(dm(env)[0])
+    [message] = await inbox(env)
+    assert (message.text, message.ack_state) == ("hello", "listen_only")
+    arrivals = [data for kind, data in env.events if kind == "identity_message"]
+    assert [a["message"]["ack_state"] for a in arrivals] == ["listen_only"]
+    assert identities.get_key(env.extra_pub.hex()).listen_only
+    assert env.radio.frames == []
+
+
+async def test_leaving_listen_only_answers_again(env, client):
+    await set_listen_only(client, env, True)
+    await receive(dm(env)[0])
+    await set_listen_only(client, env, False)
+    await receive(dm(env, attempt=1)[0])
+    assert [m.ack_state for m in await inbox(env)] == ["sent"]
+    assert len(env.radio.frames) == 1
+
+
+async def test_listen_only_ignores_routes_returned_to_the_other_node(env, client):
+    await set_listen_only(client, env, True)
+    payload = bytes([env.extra_pub[0], env.sender_pub[0]]) + identities._encrypt_then_mac(
+        derive_shared_secret(env.sender, env.extra_pub), b"\x02\x44\x55\xff1234"
+    )
+    await receive(bytes([(8 << 2) | RouteType.DIRECT, 0]) + payload)
+    contact = await ContactRepository.get_by_key(env.sender_pub.hex())
+    assert contact.direct_path_len == -1
+
+
+async def test_listen_only_refuses_adverts_and_can_be_set_when_adding(env, client, monkeypatch):
+    monkeypatch.setattr(type(identities.radio_manager), "require_connected", lambda self: None)
+    created = await client.post("/api/identities", json={"name": "Home", "listen_only": True})
+    assert created.json()["listen_only"] is True
+    key = created.json()["public_key"]
+    assert (await client.post(f"/api/identities/{key}/advertise", json={})).status_code == 409
+    assert env.radio.frames == []

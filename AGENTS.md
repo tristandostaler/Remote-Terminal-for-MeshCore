@@ -449,8 +449,8 @@ All endpoints are prefixed with `/api` (e.g., `/api/health`).
 | DELETE | `/api/fanout/{id}` | Delete fanout config (stops module) |
 | POST | `/api/fanout/bots/disable-until-restart` | Stop bot fanout modules and keep bots disabled until the process restarts |
 | GET | `/api/identities` | Extra identities with unread counts, and whether the radio can acknowledge for them (keys never returned) |
-| POST | `/api/identities` | Add an identity (`name`, optional `private_key`; generated when left out) |
-| PATCH/DELETE | `/api/identities/{public_key}` | Rename or turn on/off / delete with its key and messages |
+| POST | `/api/identities` | Add an identity (`name`, optional `private_key`; generated when left out; `listen_only`) |
+| PATCH/DELETE | `/api/identities/{public_key}` | Rename, turn on/off or set `listen_only` (no acknowledgements or adverts) / delete with its key and messages |
 | GET | `/api/identities/{public_key}/private-key` | Export its key (requires `MESHCORE_ENABLE_LOCAL_PRIVATE_KEY_EXPORT=true`) |
 | POST | `/api/identities/{public_key}/advertise` | Send its advert (`flood`, default true; false = zero hop) |
 | GET | `/api/identities/{public_key}/messages` | DMs received for it, newest first (`limit`, `before_id`) |

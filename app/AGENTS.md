@@ -198,6 +198,7 @@ app/
 - The server builds the acknowledgement, as firmware would: a flooded DM gets a PATH return with the ACK inside, a direct one a bare ACK along `effective_route`. It goes out through `CMD_SEND_RAW_PACKET` (65, companion firmware v1.16.0+; not in `meshcore_py`, so sent as a raw frame). Repeats of one packet are answered once, a sender's retry again.
 - Older firmware answers `ERR_CODE_UNSUPPORTED_CMD`: `radio_manager.raw_packet_unsupported` is set for the connection and messages are marked `unsupported`. Receiving still works.
 - The radio does not report packets over 173 bytes (companion frame size), so the longest DMs never arrive.
+- `listen_only` (per identity) keeps decrypting and storing but transmits nothing, for when another node holding the same key is on. PATH packets for it are ignored too: those routes start at the other node.
 - Private keys are persisted in `identities`. The API returns one only with `MESHCORE_ENABLE_LOCAL_PRIVATE_KEY_EXPORT=true`, and the assistant's generic API tool is blocked from `/api/identities`.
 - Receive-only: there is no send path yet.
 

@@ -8,7 +8,7 @@ from app.database import db
 from app.models import Identity, IdentityMessage
 
 _IDENTITY_SELECT = """
-    SELECT i.public_key, i.name, i.enabled, i.created_at, i.last_advert_at,
+    SELECT i.public_key, i.name, i.enabled, i.listen_only, i.created_at, i.last_advert_at,
            COUNT(m.id) AS message_count,
            COALESCE(SUM(m.read = 0), 0) AS unread_count
     FROM identities i LEFT JOIN identity_messages m ON m.identity_key = i.public_key
@@ -20,6 +20,7 @@ def _to_identity(row: Any) -> Identity:
         public_key=row["public_key"],
         name=row["name"],
         enabled=bool(row["enabled"]),
+        listen_only=bool(row["listen_only"]),
         created_at=row["created_at"],
         last_advert_at=row["last_advert_at"],
         message_count=row["message_count"],
@@ -33,12 +34,14 @@ def _to_message(row: Any) -> IdentityMessage:
 
 class IdentityRepository:
     @staticmethod
-    async def create(*, public_key: str, private_key: str, name: str, now: int) -> None:
+    async def create(
+        *, public_key: str, private_key: str, name: str, now: int, listen_only: bool = False
+    ) -> None:
         async with db.tx() as conn:
             await conn.execute(
-                "INSERT INTO identities (public_key, private_key, name, created_at) "
-                "VALUES (?, ?, ?, ?)",
-                (public_key, private_key, name, now),
+                "INSERT INTO identities (public_key, private_key, name, created_at, listen_only) "
+                "VALUES (?, ?, ?, ?, ?)",
+                (public_key, private_key, name, now, int(listen_only)),
             )
 
     @staticmethod
@@ -60,22 +63,37 @@ class IdentityRepository:
         return _to_identity(row) if row else None
 
     @staticmethod
-    async def load_keys() -> list[tuple[str, str, bool]]:
-        """Every identity as ``(private_key_hex, name, enabled)``."""
+    async def load_keys() -> list[tuple[str, str, bool, bool]]:
+        """Every identity as ``(private_key_hex, name, enabled, listen_only)``."""
         async with db.readonly() as conn:
             async with conn.execute(
-                "SELECT private_key, name, enabled FROM identities ORDER BY created_at, rowid"
+                "SELECT private_key, name, enabled, listen_only FROM identities "
+                "ORDER BY created_at, rowid"
             ) as cursor:
                 rows = await cursor.fetchall()
-        return [(row["private_key"], row["name"], bool(row["enabled"])) for row in rows]
+        return [
+            (row["private_key"], row["name"], bool(row["enabled"]), bool(row["listen_only"]))
+            for row in rows
+        ]
 
     @staticmethod
-    async def update(public_key: str, *, name: str | None, enabled: bool | None) -> None:
+    async def update(
+        public_key: str,
+        *,
+        name: str | None = None,
+        enabled: bool | None = None,
+        listen_only: bool | None = None,
+    ) -> None:
         async with db.tx() as conn:
             await conn.execute(
-                "UPDATE identities SET name = COALESCE(?, name), enabled = COALESCE(?, enabled) "
-                "WHERE public_key = ?",
-                (name, None if enabled is None else int(enabled), public_key),
+                "UPDATE identities SET name = COALESCE(?, name), enabled = COALESCE(?, enabled), "
+                "listen_only = COALESCE(?, listen_only) WHERE public_key = ?",
+                (
+                    name,
+                    None if enabled is None else int(enabled),
+                    None if listen_only is None else int(listen_only),
+                    public_key,
+                ),
             )
 
     @staticmethod

@@ -2,7 +2,7 @@
 # the git tag v<version>, see Dockerfile and ../.github/workflows/tag-version.yml.
 name: "RemoteTerm for MeshCore Advanced"
 description: "RemoteTerm for MeshCore Advanced - MeshCore web client with bots, compression and images"
-version: "1.47.0"
+version: "1.48.0"
 slug: "remoteterm"
 url: "https://github.com/tristandostaler/Remote-Terminal-for-MeshCore"
 init: false

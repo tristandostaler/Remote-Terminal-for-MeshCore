@@ -3,6 +3,10 @@
 Only what changed in each Home Assistant version. The full project history is in the
 [main changelog](https://github.com/tristandostaler/Remote-Terminal-for-MeshCore/blob/main/CHANGELOG.md).
 
+## 1.48.0
+
+- **Listen only for extra identities.** If another node uses the same key, turn on **Listen only** in **Tools → Identities** while that node is on. Messages still arrive and are readable in RemoteTerm, but acknowledgements and adverts are paused, so only your other node answers. Turn it off when that node leaves, and RemoteTerm answers again.
+
 ## 1.47.0
 
 - **Receive direct messages for more than one identity.** Open **Tools → Identities**, add an identity (a new key, or one you already have) and send its advert so people can add it. Messages sent to it appear there with an unread count, separate from your normal conversations, and are acknowledged so the sender sees them as delivered.

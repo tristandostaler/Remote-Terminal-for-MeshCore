@@ -806,12 +806,15 @@ export const api = {
 
   // Extra identities (DMs for keys other than the radio's own)
   getIdentities: () => fetchJson<IdentitiesResponse>('/identities'),
-  createIdentity: (name: string, privateKey?: string) =>
+  createIdentity: (name: string, privateKey?: string, listenOnly = false) =>
     fetchJson<Identity>('/identities', {
       method: 'POST',
-      body: JSON.stringify({ name, private_key: privateKey ?? null }),
+      body: JSON.stringify({ name, private_key: privateKey ?? null, listen_only: listenOnly }),
     }),
-  updateIdentity: (publicKey: string, update: { name?: string; enabled?: boolean }) =>
+  updateIdentity: (
+    publicKey: string,
+    update: { name?: string; enabled?: boolean; listen_only?: boolean }
+  ) =>
     fetchJson<Identity>(`/identities/${publicKey}`, {
       method: 'PATCH',
       body: JSON.stringify(update),

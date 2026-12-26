@@ -19,6 +19,10 @@ Invariants:
   to export them from again. They are never returned by the API except through the
   same environment switch that guards the radio's key.
 
+- A listen-only identity transmits nothing: another node holds the same key and is
+  the one answering. Routes returned to that key start at the other node, so they
+  must not be learned as ours either.
+
 Limits that come from the 176-byte companion frame: the radio does not report
 packets over 173 bytes, so the longest DMs (over 155 characters, or over 139 with
 a long path) never reach us.
@@ -81,6 +85,7 @@ class IdentityKey:
     private_key: bytes
     public_key: bytes
     name: str
+    listen_only: bool = False
 
 
 _active: list[IdentityKey] = []
@@ -102,9 +107,9 @@ async def reload() -> None:
     global _active, _all_keys
     keys: dict[str, IdentityKey] = {}
     active: list[IdentityKey] = []
-    for private_hex, name, enabled in await IdentityRepository.load_keys():
+    for private_hex, name, enabled, listen_only in await IdentityRepository.load_keys():
         private_key = bytes.fromhex(private_hex)
-        key = IdentityKey(private_key, derive_public_key(private_key), name)
+        key = IdentityKey(private_key, derive_public_key(private_key), name, listen_only)
         keys[key.public_key.hex()] = key
         if enabled:
             active.append(key)
@@ -440,10 +445,15 @@ async def _receive(
             snr=snr,
         )
         message_id = message.id
+        if identity.listen_only:
+            message = await IdentityRepository.set_ack_state(message.id, "listen_only") or message
         if is_new:
             logger.info("Stored a direct message for identity %s", identity.name)
             _broadcast(message, is_new=True)
     await ContactRepository.touch_last_seen(contact.public_key.lower(), received_at)
+
+    if identity.listen_only:
+        return
 
     packet, priority = build_ack_packet(
         identity,

@@ -36,6 +36,7 @@ const ACK_LABELS: Record<IdentityMessage['ack_state'], string> = {
   sent: 'Acknowledged',
   failed: 'Not acknowledged: the sender may see it as undelivered',
   unsupported: 'Not acknowledged: radio firmware too old',
+  listen_only: 'Listen only: left for your other node to acknowledge',
 };
 
 function errorText(err: unknown): string {
@@ -53,18 +54,20 @@ function AddIdentityDialog({
 }) {
   const [name, setName] = useState('');
   const [privateKey, setPrivateKey] = useState('');
+  const [listenOnly, setListenOnly] = useState(false);
   const [saving, setSaving] = useState(false);
 
   const close = () => {
     setName('');
     setPrivateKey('');
+    setListenOnly(false);
     onClose();
   };
 
   const save = async () => {
     setSaving(true);
     try {
-      const identity = await api.createIdentity(name, privateKey.trim() || undefined);
+      const identity = await api.createIdentity(name, privateKey.trim() || undefined, listenOnly);
       onAdded(identity);
       close();
     } catch (err) {
@@ -113,9 +116,20 @@ function AddIdentityDialog({
               autoComplete="off"
               className="font-mono"
             />
-            <p className="text-xs text-muted-foreground">
-              Do not use the same key on another device that is switched on: both would answer.
-            </p>
+          </div>
+          <div className="flex items-start justify-between gap-4">
+            <div>
+              <Label htmlFor="identity-listen-only">Listen only</Label>
+              <p className="mt-1 text-xs text-muted-foreground">
+                Turn this on while another node using the same key is switched on, or both would
+                answer. You can change it at any time.
+              </p>
+            </div>
+            <Switch
+              id="identity-listen-only"
+              checked={listenOnly}
+              onCheckedChange={setListenOnly}
+            />
           </div>
         </form>
         <DialogFooter>
@@ -232,6 +246,24 @@ function IdentityPanel({
             />
           </label>
         </div>
+        <div className="flex items-start justify-between gap-4 rounded-md bg-muted/50 px-3 py-2">
+          <div>
+            <p className="text-sm font-medium">Listen only</p>
+            <p className="text-xs text-muted-foreground">
+              {identity.listen_only
+                ? 'Messages still arrive here. Acknowledgements and adverts are paused, so your other node with this key answers.'
+                : 'Turn on when another node with this key is in range, so only that one acknowledges and advertises.'}
+            </p>
+          </div>
+          <Switch
+            checked={identity.listen_only}
+            disabled={busy || !identity.enabled}
+            onCheckedChange={(listen_only) =>
+              void run(() => api.updateIdentity(key, { listen_only }), 'Could not save')
+            }
+            aria-label={`Listen only for ${identity.name}`}
+          />
+        </div>
         <button
           type="button"
           onClick={() => void copy(key, 'Public key')}
@@ -245,7 +277,7 @@ function IdentityPanel({
           <Button
             size="sm"
             variant="outline"
-            disabled={busy || !identity.enabled}
+            disabled={busy || !identity.enabled || identity.listen_only}
             onClick={() =>
               void run(
                 () => api.advertiseIdentity(key, true),
@@ -259,7 +291,7 @@ function IdentityPanel({
           <Button
             size="sm"
             variant="outline"
-            disabled={busy || !identity.enabled}
+            disabled={busy || !identity.enabled || identity.listen_only}
             onClick={() =>
               void run(
                 () => api.advertiseIdentity(key, false),

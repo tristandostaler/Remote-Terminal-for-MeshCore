@@ -29,11 +29,15 @@ class IdentityCreate(BaseModel):
     private_key: str | None = Field(
         default=None, description="128 hex characters. Left out, a new key is generated."
     )
+    listen_only: bool = False
 
 
 class IdentityUpdate(BaseModel):
     name: str | None = None
     enabled: bool | None = None
+    listen_only: bool | None = Field(
+        default=None, description="Keep receiving, but stop acknowledging and advertising"
+    )
 
 
 class IdentityAdvertise(BaseModel):
@@ -86,7 +90,11 @@ async def create_identity(request: IdentityCreate) -> Identity:
     if public_key.hex() in {i.public_key for i in existing}:
         raise HTTPException(status_code=409, detail="This identity was already added")
     await IdentityRepository.create(
-        public_key=public_key.hex(), private_key=private_key.hex(), name=name, now=int(time.time())
+        public_key=public_key.hex(),
+        private_key=private_key.hex(),
+        name=name,
+        now=int(time.time()),
+        listen_only=request.listen_only,
     )
     await identities.reload()
     logger.info("Added identity %s (%s...)", name, public_key.hex()[:12])
@@ -100,6 +108,7 @@ async def update_identity(public_key: str, request: IdentityUpdate) -> Identity:
         identity.public_key,
         name=None if request.name is None else _valid_name(request.name),
         enabled=request.enabled,
+        listen_only=request.listen_only,
     )
     await identities.reload()
     return await _require(identity.public_key)
@@ -138,6 +147,8 @@ async def advertise_identity(public_key: str, request: IdentityAdvertise) -> Ide
     key = identities.get_key(identity.public_key)
     if key is None or not identity.enabled:
         raise HTTPException(status_code=409, detail="Turn this identity on first")
+    if identity.listen_only:
+        raise HTTPException(status_code=409, detail="This identity is set to listen only")
     try:
         await identities.send_advert(key, flood=request.flood)
     except identities.RawPacketUnsupportedError as exc:
