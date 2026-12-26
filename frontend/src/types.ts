@@ -862,6 +862,7 @@ export interface RepeaterFixClockResponse {
 /** Contact type constants */
 export const CONTACT_TYPE_REPEATER = 2;
 export const CONTACT_TYPE_ROOM = 3;
+export const CONTACT_TYPE_SENSOR = 4;
 
 export interface NeighborInfo {
   pubkey_prefix: string;

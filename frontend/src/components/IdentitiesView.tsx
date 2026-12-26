@@ -7,15 +7,17 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { AlertTriangle, Copy, Plus, Reply, Trash2 } from 'lucide-react';
+import { AlertTriangle, Copy, PenLine, Plus, Reply, Star, Trash2 } from 'lucide-react';
 
 import { api } from '../api';
 import { notifyIdentitiesChanged, subscribeIdentities } from '../stores/identityStore';
 import type { Contact, IdentitiesResponse, Identity, IdentityMessage } from '../types';
+import { CONTACT_TYPE_REPEATER, CONTACT_TYPE_ROOM, CONTACT_TYPE_SENSOR } from '../types';
 import { cn } from '@/lib/utils';
 import { getContactDisplayName } from '../utils/pubkey';
 import { formatDateTime } from './nodeStats/nodeStatsShared';
 import { Button } from './ui/button';
+import { Command, CommandEmpty, CommandInput, CommandItem, CommandList } from './ui/command';
 import {
   Dialog,
   DialogContent,
@@ -33,6 +35,10 @@ const PAGE_SIZE = 100;
 
 // Same limit as the server: what fits in one packet handed to the radio.
 const MAX_TEXT_BYTES = 155;
+
+const REPLY_INPUT_ID = 'identity-reply';
+const MAX_RECIPIENTS_SHOWN = 50;
+const NOT_PEOPLE = [CONTACT_TYPE_REPEATER, CONTACT_TYPE_ROOM, CONTACT_TYPE_SENSOR];
 
 const ACK_LABELS: Partial<Record<IdentityMessage['ack_state'], string>> = {
   pending: 'Acknowledging…',
@@ -165,13 +171,110 @@ interface ReplyTarget {
   text: string;
 }
 
+/** Pick whom to write to: people this server has a full key for, favorites and recent first. */
+function RecipientPicker({
+  open,
+  contacts,
+  ownKeys,
+  onClose,
+  onPick,
+}: {
+  open: boolean;
+  contacts: Contact[];
+  ownKeys: string[];
+  onClose: () => void;
+  onPick: (target: ReplyTarget) => void;
+}) {
+  const [query, setQuery] = useState('');
+  const close = () => {
+    setQuery('');
+    onClose();
+  };
+
+  const wanted = query.trim().toLowerCase();
+  const matches = contacts
+    .filter((c) => c.public_key.length === 64 && !NOT_PEOPLE.includes(c.type))
+    .filter((c) => !ownKeys.includes(c.public_key.toLowerCase()))
+    .map((contact) => ({
+      contact,
+      name: getContactDisplayName(contact.name, contact.public_key, contact.last_advert),
+    }))
+    .filter(
+      ({ contact, name }) =>
+        name.toLowerCase().includes(wanted) || contact.public_key.toLowerCase().startsWith(wanted)
+    )
+    .sort(
+      (a, b) =>
+        Number(b.contact.favorite) - Number(a.contact.favorite) ||
+        (b.contact.last_seen ?? 0) - (a.contact.last_seen ?? 0)
+    );
+
+  return (
+    <Dialog open={open} onOpenChange={(next) => !next && close()}>
+      <DialogContent
+        className="overflow-hidden p-0"
+        // The dialog holds focus until it is gone, so the composer cannot take it itself.
+        onCloseAutoFocus={(event) => {
+          const input = document.getElementById(REPLY_INPUT_ID);
+          if (!input) return;
+          event.preventDefault();
+          input.focus();
+        }}
+      >
+        <DialogHeader className="px-4 pt-4">
+          <DialogTitle>New message</DialogTitle>
+          <DialogDescription>Choose who to write to.</DialogDescription>
+        </DialogHeader>
+        <Command shouldFilter={false}>
+          <CommandInput
+            value={query}
+            onValueChange={setQuery}
+            placeholder="Name or public key"
+            aria-label="Search contacts"
+          />
+          <CommandList>
+            <CommandEmpty>
+              Nobody found. Add them first with Add Channel/Contact, or wait for their advert.
+            </CommandEmpty>
+            {matches.slice(0, MAX_RECIPIENTS_SHOWN).map(({ contact, name }) => (
+              <CommandItem
+                key={contact.public_key}
+                value={contact.public_key}
+                onSelect={() => {
+                  onPick({ contactKey: contact.public_key.toLowerCase(), name, text: '' });
+                  close();
+                }}
+              >
+                <span className="min-w-0 truncate">{name}</span>
+                {contact.favorite && (
+                  <Star className="h-3 w-3 text-favorite" aria-label="Favorite" />
+                )}
+                <span className="ml-auto font-mono text-xs text-muted-foreground">
+                  {contact.public_key.slice(0, 12)}
+                </span>
+              </CommandItem>
+            ))}
+          </CommandList>
+          {matches.length > MAX_RECIPIENTS_SHOWN && (
+            <p className="border-t border-border px-4 py-2 text-xs text-muted-foreground">
+              Showing {MAX_RECIPIENTS_SHOWN} of {matches.length}. Type to narrow it down.
+            </p>
+          )}
+        </Command>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 function ReplyComposer({
   identity,
   target,
+  neverWrote,
   onClose,
 }: {
   identity: Identity;
   target: ReplyTarget;
+  neverWrote: boolean;
   onClose: () => void;
 }) {
   const [text, setText] = useState(target.text);
@@ -205,11 +308,11 @@ function ReplyComposer({
         void send();
       }}
     >
-      <Label htmlFor="identity-reply">
+      <Label htmlFor={REPLY_INPUT_ID}>
         To {target.name}, from {identity.name}
       </Label>
       <textarea
-        id="identity-reply"
+        id={REPLY_INPUT_ID}
         ref={inputRef}
         value={text}
         rows={3}
@@ -222,6 +325,12 @@ function ReplyComposer({
         }}
         className="w-full resize-y rounded-md border border-input bg-background px-3 py-2 text-base focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:text-sm"
       />
+      {neverWrote && (
+        <p className="text-xs text-muted-foreground">
+          {target.name} has not written to {identity.name} here. Their app only accepts messages
+          from its own contacts, so they need this identity's advert or public key first.
+        </p>
+      )}
       <div className="flex items-center justify-between gap-3">
         <span
           className={cn(
@@ -248,11 +357,14 @@ function IdentityPanel({
   identity,
   keyExportEnabled,
   contacts,
+  ownKeys,
   onDeleted,
 }: {
   identity: Identity;
   keyExportEnabled: boolean;
   contacts: Contact[];
+  /** Every identity on this radio: they cannot hear each other. */
+  ownKeys: string[];
   onDeleted: () => void;
 }) {
   const key = identity.public_key;
@@ -261,6 +373,7 @@ function IdentityPanel({
   const [busy, setBusy] = useState(false);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [reply, setReply] = useState<ReplyTarget | null>(null);
+  const [picking, setPicking] = useState(false);
   // How many to refetch, so an update does not fold away older pages.
   const shownRef = useRef(PAGE_SIZE);
 
@@ -351,7 +464,7 @@ function IdentityPanel({
             <p className="text-sm font-medium">Listen only</p>
             <p className="text-xs text-muted-foreground">
               {identity.listen_only
-                ? 'Messages still arrive here. Acknowledgements, adverts and replies are paused, so your other node with this key answers.'
+                ? 'Messages still arrive here. Acknowledgements, adverts and sending are paused, so your other node with this key answers.'
                 : 'Turn on when another node with this key is in range, so only that one answers.'}
             </p>
           </div>
@@ -374,6 +487,14 @@ function IdentityPanel({
           <Copy className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
         </button>
         <div className="flex flex-wrap gap-2">
+          <Button
+            size="sm"
+            disabled={!identity.enabled || identity.listen_only}
+            onClick={() => setPicking(true)}
+          >
+            <PenLine className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
+            New message
+          </Button>
           <Button
             size="sm"
             variant="outline"
@@ -435,6 +556,11 @@ function IdentityPanel({
           key={`${reply.contactKey}:${reply.text}`}
           identity={identity}
           target={reply}
+          neverWrote={
+            messages !== null &&
+            !hasOlder &&
+            !messages.some((m) => !m.outgoing && m.contact_key === reply.contactKey)
+          }
           onClose={() => setReply(null)}
         />
       )}
@@ -503,6 +629,14 @@ function IdentityPanel({
         )}
       </section>
 
+      <RecipientPicker
+        open={picking}
+        contacts={contacts}
+        ownKeys={ownKeys}
+        onClose={() => setPicking(false)}
+        onPick={setReply}
+      />
+
       <Dialog open={confirmingDelete} onOpenChange={setConfirmingDelete}>
         <DialogContent>
           <DialogHeader>
@@ -566,7 +700,7 @@ export function IdentitiesView({ contacts }: { contacts: Contact[] }) {
         <div>
           <h2 className="text-base font-semibold">Identities</h2>
           <p className="mt-1 text-sm text-muted-foreground">
-            Receive and answer direct messages for more than one identity on this radio.
+            Send and receive direct messages for more than one identity on this radio.
           </p>
         </div>
         <Button size="sm" onClick={() => setAdding(true)}>
@@ -584,7 +718,7 @@ export function IdentitiesView({ contacts }: { contacts: Contact[] }) {
             >
               <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-warning" aria-hidden="true" />
               <p>
-                This radio's firmware can receive for extra identities but not acknowledge, reply or
+                This radio's firmware can receive for extra identities but not acknowledge, send or
                 advertise. Senders will see their messages as undelivered. Update it to companion
                 firmware v1.16.0 or newer.
               </p>
@@ -622,6 +756,7 @@ export function IdentitiesView({ contacts }: { contacts: Contact[] }) {
                 identity={selected}
                 keyExportEnabled={data.key_export_enabled}
                 contacts={contacts}
+                ownKeys={identities.map((i) => i.public_key)}
                 onDeleted={() => setSelectedKey(null)}
               />
             </>

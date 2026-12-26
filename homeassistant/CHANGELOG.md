@@ -3,9 +3,14 @@
 Only what changed in each Home Assistant version. The full project history is in the
 [main changelog](https://github.com/tristandostaler/Remote-Terminal-for-MeshCore/blob/main/CHANGELOG.md).
 
-## 1.50.0
+## 1.51.0
 
 - **New menu at the bottom on phones.** The menu button at the top, just under Home Assistant's own, is gone. A bar along the bottom now has **Chats**, **Search**, **Assistant**, **Map** and **Settings**. **Chats** opens the list of channels, contacts and tools, and shows how many messages are unread. The bar hides while you type. Swiping from the left edge still opens the list, and nothing changes on a computer.
+
+## 1.50.0
+
+- **Start a conversation from an extra identity.** In **Tools → Identities**, press **New message**, pick one of your contacts by name or public key, and write. Until now you could only answer people who had written to that identity first.
+- The other person's app only accepts messages from its own contacts, so send that identity's advert first (or give them its public key). The page reminds you when someone has not written to that identity yet.
 
 ## 1.49.0
 

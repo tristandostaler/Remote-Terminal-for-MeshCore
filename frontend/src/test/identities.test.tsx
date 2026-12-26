@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { IdentitiesView } from '../components/IdentitiesView';
 import { notifyIdentitiesChanged, useIdentityUnreadCount } from '../stores/identityStore';
-import type { IdentitiesResponse, Identity, IdentityMessage } from '../types';
+import type { Contact, IdentitiesResponse, Identity, IdentityMessage } from '../types';
 
 const api = vi.hoisted(() => ({
   getIdentities: vi.fn(),
@@ -63,7 +63,21 @@ function message(overrides: Partial<IdentityMessage> = {}): IdentityMessage {
   };
 }
 
+function contact(overrides: Partial<Contact>): Contact {
+  return {
+    public_key: 'cd'.repeat(32),
+    name: 'Ann',
+    type: 1,
+    favorite: false,
+    last_seen: 100,
+    last_advert: 100,
+    ...overrides,
+  } as Contact;
+}
+
 beforeEach(() => {
+  // jsdom has no layout; the contact picker scrolls its selection into view.
+  Element.prototype.scrollIntoView = vi.fn();
   Object.values(api).forEach((fn) => fn.mockReset().mockResolvedValue({}));
   api.getIdentities.mockResolvedValue(response());
   api.getIdentityMessages.mockResolvedValue([message()]);
@@ -167,6 +181,41 @@ describe('IdentitiesView', () => {
     );
     render(<IdentitiesView contacts={[]} />);
     expect(await screen.findByRole('button', { name: 'Reply' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'New message' })).toBeDisabled();
+  });
+
+  it('starts a conversation with a contact picked by name', async () => {
+    const people = [
+      contact({}),
+      contact({ public_key: '11'.repeat(32), name: 'Bob', last_seen: 5 }),
+      contact({ public_key: '22'.repeat(32), name: 'Zoe', favorite: true, last_seen: 1 }),
+      contact({ public_key: '33'.repeat(32), name: 'Hill repeater', type: 2 }),
+      contact({ public_key: '44'.repeat(32), name: 'Room', type: 3 }),
+      contact({ public_key: '55'.repeat(6), name: 'Prefix only' }),
+      contact({ public_key: KEY, name: 'Second' }),
+    ];
+    render(<IdentitiesView contacts={people} />);
+    await screen.findByText('hello there');
+    await userEvent.click(screen.getByRole('button', { name: 'New message' }));
+    const names = screen.getAllByRole('option').map((o) => o.textContent);
+    expect(names).toEqual(['Zoe222222222222', 'Anncdcdcdcdcdcd', 'Bob111111111111']);
+
+    await userEvent.type(screen.getByLabelText('Search contacts'), 'bo');
+    await userEvent.click(screen.getByRole('option', { name: /Bob/ }));
+    const box = await screen.findByLabelText('To Bob, from Second');
+    await waitFor(() => expect(box).toHaveFocus());
+    expect(screen.getByText(/Bob has not written to Second/)).toBeInTheDocument();
+    await userEvent.type(box, 'hello{Enter}');
+    expect(api.sendIdentityMessage).toHaveBeenCalledWith(KEY, '11'.repeat(32), 'hello');
+  });
+
+  it('does not warn about someone who already wrote', async () => {
+    render(<IdentitiesView contacts={[contact({})]} />);
+    await screen.findByText('hello there');
+    await userEvent.click(screen.getByRole('button', { name: 'New message' }));
+    await userEvent.type(screen.getByLabelText('Search contacts'), 'CDCD{Enter}');
+    expect(await screen.findByLabelText('To Ann, from Second')).toBeInTheDocument();
+    expect(screen.queryByText(/has not written/)).not.toBeInTheDocument();
   });
 
   it('deletes only after confirmation', async () => {
