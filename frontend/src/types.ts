@@ -1664,7 +1664,18 @@ export interface IdentityMessage {
   path_len: number | null;
   rssi: number | null;
   snr: number | null;
-  ack_state: 'pending' | 'sent' | 'failed' | 'unsupported' | 'listen_only';
+  /** Sent from this identity. contact_key and sender_name are then the recipient. */
+  outgoing: boolean;
+  /** Incoming: our acknowledgement. Outgoing: delivery (`waiting` = on the air, no answer yet). */
+  ack_state:
+    | 'pending'
+    | 'sent'
+    | 'failed'
+    | 'unsupported'
+    | 'listen_only'
+    | 'waiting'
+    | 'delivered'
+    | 'undelivered';
   read: boolean;
 }
 

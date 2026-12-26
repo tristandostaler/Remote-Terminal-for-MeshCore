@@ -191,7 +191,7 @@ app/
 
 ### Extra identities
 
-`app/identities.py` receives DMs for keys other than the radio's own. Read its module docstring for the invariants before changing it.
+`app/identities.py` receives and sends DMs for keys other than the radio's own. Read its module docstring for the invariants before changing it.
 
 - Hooked in after the radio's identity: `process_raw_packet` offers a TEXT_MESSAGE to the extra identities only when the radio's key did not decrypt it. PATH packets are tried against every key, since a learned route belongs to the radio, not to a key.
 - Storage is `identity_messages`, never `messages`, and such a packet is not reported as decrypted. Bots, push, fanout and the virtual node act as the radio's identity, so a DM for another identity must not reach them.
@@ -200,7 +200,9 @@ app/
 - The radio does not report packets over 173 bytes (companion frame size), so the longest DMs never arrive.
 - `listen_only` (per identity) keeps decrypting and storing but transmits nothing, for when another node holding the same key is on. PATH packets for it are ignored too: those routes start at the other node.
 - Private keys are persisted in `identities`. The API returns one only with `MESHCORE_ENABLE_LOCAL_PRIVATE_KEY_EXPORT=true`, and the assistant's generic API tool is blocked from `/api/identities`.
-- Receive-only: there is no send path yet.
+- Sending (`send_message` → `_deliver`) is separate from `services/message_send.py`, which always sends as the radio's identity. The server composes each attempt, registers its ACK code *before* transmitting, waits as long as firmware would (`_ack_wait_seconds`, from the radio's settings) and floods the last attempt. `max_message_retries` applies, capped at 4 because the attempt number has two bits. `may_transmit` is checked again under the radio lock, so turning on `listen_only` stops retries.
+- `packet_processor` offers every received ACK code to `identities.apply_ack_code` first, then to the radio's own DM tracking. Codes are kept after giving up, so a late answer still marks the message delivered. A restart closes unfinished sends (`close_interrupted_sends`).
+- `identity_messages.ack_state` means our acknowledgement on incoming rows and delivery on `outgoing` rows; see the field description on `IdentityMessage`.
 
 ### Repeater settings editor
 
@@ -620,7 +622,7 @@ The admin switch is `PATCH /settings` `virtual_node_allow_admin_commands` (defau
 - `GET /identities`, `POST /identities`, `PATCH /identities/{public_key}`, `DELETE /identities/{public_key}`
 - `GET /identities/{public_key}/private-key` — env-gated export
 - `POST /identities/{public_key}/advertise` — `flood` true/false
-- `GET /identities/{public_key}/messages`, `POST /identities/{public_key}/mark-read`
+- `GET`/`POST /identities/{public_key}/messages`, `POST /identities/{public_key}/mark-read`
 
 ### WebSocket
 - `WS /ws`

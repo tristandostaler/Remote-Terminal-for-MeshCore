@@ -1,13 +1,13 @@
 /**
- * Extra identities: direct messages received for keys other than the radio's own.
+ * Extra identities: direct messages to and from keys other than the radio's own.
  *
- * Receive-only for now. The server decrypts, stores and acknowledges; replies
- * would have to be built and retried by the server too, and must never go out as
- * the radio's own identity, so there is deliberately no composer here.
+ * The server does the radio's work for these keys: it decrypts, acknowledges,
+ * sends and retries. The composer here is separate from the one in conversations
+ * on purpose, because that one always sends as the radio's own identity.
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { AlertTriangle, Copy, Plus, Trash2 } from 'lucide-react';
+import { AlertTriangle, Copy, Plus, Reply, Trash2 } from 'lucide-react';
 
 import { api } from '../api';
 import { notifyIdentitiesChanged, subscribeIdentities } from '../stores/identityStore';
@@ -31,13 +31,27 @@ import { Switch } from './ui/switch';
 
 const PAGE_SIZE = 100;
 
-const ACK_LABELS: Record<IdentityMessage['ack_state'], string> = {
+// Same limit as the server: what fits in one packet handed to the radio.
+const MAX_TEXT_BYTES = 155;
+
+const ACK_LABELS: Partial<Record<IdentityMessage['ack_state'], string>> = {
   pending: 'Acknowledging…',
   sent: 'Acknowledged',
   failed: 'Not acknowledged: the sender may see it as undelivered',
   unsupported: 'Not acknowledged: radio firmware too old',
   listen_only: 'Listen only: left for your other node to acknowledge',
 };
+
+const SEND_LABELS: Partial<Record<IdentityMessage['ack_state'], string>> = {
+  pending: 'Sending…',
+  waiting: 'Sent, waiting for confirmation…',
+  delivered: 'Delivered',
+  undelivered: 'No confirmation: it may not have arrived',
+  failed: 'Not sent',
+  unsupported: 'Not sent: radio firmware too old',
+};
+
+const PROBLEM_STATES: IdentityMessage['ack_state'][] = ['failed', 'unsupported', 'undelivered'];
 
 function errorText(err: unknown): string {
   return err instanceof Error ? err.message : 'Something went wrong';
@@ -145,6 +159,91 @@ function AddIdentityDialog({
   );
 }
 
+interface ReplyTarget {
+  contactKey: string;
+  name: string;
+  text: string;
+}
+
+function ReplyComposer({
+  identity,
+  target,
+  onClose,
+}: {
+  identity: Identity;
+  target: ReplyTarget;
+  onClose: () => void;
+}) {
+  const [text, setText] = useState(target.text);
+  const [sending, setSending] = useState(false);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+  const bytes = new TextEncoder().encode(text.trim()).length;
+  const blocked = identity.listen_only || !identity.enabled;
+  const canSend = bytes > 0 && bytes <= MAX_TEXT_BYTES && !sending && !blocked;
+
+  // Reply is often pressed far down the list; focusing also scrolls here.
+  useEffect(() => inputRef.current?.focus(), []);
+
+  const send = async () => {
+    if (!canSend) return;
+    setSending(true);
+    try {
+      await api.sendIdentityMessage(identity.public_key, target.contactKey, text.trim());
+      notifyIdentitiesChanged();
+      onClose();
+    } catch (err) {
+      toast.error('Message not sent', { description: errorText(err) });
+      setSending(false);
+    }
+  };
+
+  return (
+    <form
+      className="space-y-2 rounded-lg border border-primary/50 p-4"
+      onSubmit={(event) => {
+        event.preventDefault();
+        void send();
+      }}
+    >
+      <Label htmlFor="identity-reply">
+        To {target.name}, from {identity.name}
+      </Label>
+      <textarea
+        id="identity-reply"
+        ref={inputRef}
+        value={text}
+        rows={3}
+        onChange={(event) => setText(event.target.value)}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
+            event.preventDefault();
+            void send();
+          }
+        }}
+        className="w-full resize-y rounded-md border border-input bg-background px-3 py-2 text-base focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:text-sm"
+      />
+      <div className="flex items-center justify-between gap-3">
+        <span
+          className={cn(
+            'text-xs text-muted-foreground',
+            bytes > MAX_TEXT_BYTES && 'text-destructive'
+          )}
+        >
+          {blocked ? 'Paused for this identity' : `${bytes}/${MAX_TEXT_BYTES} bytes`}
+        </span>
+        <div className="flex gap-2">
+          <Button type="button" size="sm" variant="outline" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button type="submit" size="sm" disabled={!canSend}>
+            Send
+          </Button>
+        </div>
+      </div>
+    </form>
+  );
+}
+
 function IdentityPanel({
   identity,
   keyExportEnabled,
@@ -161,6 +260,7 @@ function IdentityPanel({
   const [hasOlder, setHasOlder] = useState(false);
   const [busy, setBusy] = useState(false);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const [reply, setReply] = useState<ReplyTarget | null>(null);
   // How many to refetch, so an update does not fold away older pages.
   const shownRef = useRef(PAGE_SIZE);
 
@@ -222,7 +322,7 @@ function IdentityPanel({
   };
 
   const byKey = new Map(contacts.map((c) => [c.public_key.toLowerCase(), c]));
-  const senderName = (message: IdentityMessage) => {
+  const contactName = (message: IdentityMessage) => {
     const contact = byKey.get(message.contact_key);
     return contact
       ? getContactDisplayName(contact.name, contact.public_key, contact.last_advert)
@@ -251,8 +351,8 @@ function IdentityPanel({
             <p className="text-sm font-medium">Listen only</p>
             <p className="text-xs text-muted-foreground">
               {identity.listen_only
-                ? 'Messages still arrive here. Acknowledgements and adverts are paused, so your other node with this key answers.'
-                : 'Turn on when another node with this key is in range, so only that one acknowledges and advertises.'}
+                ? 'Messages still arrive here. Acknowledgements, adverts and replies are paused, so your other node with this key answers.'
+                : 'Turn on when another node with this key is in range, so only that one answers.'}
             </p>
           </div>
           <Switch
@@ -330,6 +430,15 @@ function IdentityPanel({
         </p>
       </section>
 
+      {reply && (
+        <ReplyComposer
+          key={`${reply.contactKey}:${reply.text}`}
+          identity={identity}
+          target={reply}
+          onClose={() => setReply(null)}
+        />
+      )}
+
       <section aria-label={`Messages for ${identity.name}`}>
         {messages === null ? (
           <p className="py-8 text-center text-muted-foreground">Loading…</p>
@@ -338,23 +447,49 @@ function IdentityPanel({
         ) : (
           <ul className="space-y-2">
             {messages.map((message) => (
-              <li key={message.id} className="rounded-lg border border-border px-4 py-3">
+              <li
+                key={message.id}
+                className={cn(
+                  'rounded-lg border border-border px-4 py-3',
+                  message.outgoing && 'ml-8 bg-muted/50'
+                )}
+              >
                 <div className="flex flex-wrap items-baseline justify-between gap-x-3">
-                  <span className="font-semibold">{senderName(message)}</span>
+                  <span className="font-semibold">
+                    {message.outgoing ? `To ${contactName(message)}` : contactName(message)}
+                  </span>
                   <span className="text-xs text-muted-foreground">
                     {formatDateTime(message.received_at)}
                   </span>
                 </div>
                 <p className="mt-1 whitespace-pre-wrap break-words text-sm">{message.text}</p>
-                <p
-                  className={cn(
-                    'mt-1 text-xs text-muted-foreground',
-                    (message.ack_state === 'failed' || message.ack_state === 'unsupported') &&
-                      'text-warning'
+                <div className="mt-1 flex items-center justify-between gap-3">
+                  <p
+                    className={cn(
+                      'text-xs text-muted-foreground',
+                      PROBLEM_STATES.includes(message.ack_state) && 'text-warning'
+                    )}
+                  >
+                    {(message.outgoing ? SEND_LABELS : ACK_LABELS)[message.ack_state]}
+                  </p>
+                  {(!message.outgoing || PROBLEM_STATES.includes(message.ack_state)) && (
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      disabled={!identity.enabled || identity.listen_only}
+                      onClick={() =>
+                        setReply({
+                          contactKey: message.contact_key,
+                          name: contactName(message),
+                          text: message.outgoing ? message.text : '',
+                        })
+                      }
+                    >
+                      <Reply className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
+                      {message.outgoing ? 'Try again' : 'Reply'}
+                    </Button>
                   )}
-                >
-                  {ACK_LABELS[message.ack_state]}
-                </p>
+                </div>
               </li>
             ))}
           </ul>
@@ -431,8 +566,7 @@ export function IdentitiesView({ contacts }: { contacts: Contact[] }) {
         <div>
           <h2 className="text-base font-semibold">Identities</h2>
           <p className="mt-1 text-sm text-muted-foreground">
-            Receive direct messages for more than one identity on this radio. Replying from them is
-            not available yet.
+            Receive and answer direct messages for more than one identity on this radio.
           </p>
         </div>
         <Button size="sm" onClick={() => setAdding(true)}>
@@ -450,7 +584,7 @@ export function IdentitiesView({ contacts }: { contacts: Contact[] }) {
             >
               <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-warning" aria-hidden="true" />
               <p>
-                This radio's firmware can receive for extra identities but not acknowledge or
+                This radio's firmware can receive for extra identities but not acknowledge, reply or
                 advertise. Senders will see their messages as undelivered. Update it to companion
                 firmware v1.16.0 or newer.
               </p>

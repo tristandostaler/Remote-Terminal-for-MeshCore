@@ -1,4 +1,4 @@
-"""Extra MeshCore identities and the direct messages received for them."""
+"""Extra MeshCore identities and their direct messages."""
 
 from __future__ import annotations
 
@@ -29,7 +29,9 @@ def _to_identity(row: Any) -> Identity:
 
 
 def _to_message(row: Any) -> IdentityMessage:
-    return IdentityMessage(**{**dict(row), "read": bool(row["read"])})
+    return IdentityMessage(
+        **{**dict(row), "read": bool(row["read"]), "outgoing": bool(row["outgoing"])}
+    )
 
 
 class IdentityRepository:
@@ -152,7 +154,7 @@ class IdentityRepository:
             is_new = cursor.rowcount > 0
             async with conn.execute(
                 "SELECT * FROM identity_messages WHERE identity_key = ? AND contact_key = ? "
-                "AND sender_timestamp = ? AND text = ?",
+                "AND sender_timestamp = ? AND text = ? AND outgoing = 0",
                 (identity_key, contact_key, sender_timestamp, text),
             ) as rows:
                 row = await rows.fetchone()
@@ -160,11 +162,53 @@ class IdentityRepository:
         return _to_message(row), is_new
 
     @staticmethod
-    async def set_ack_state(message_id: int, state: str) -> IdentityMessage | None:
-        """Record an acknowledgement outcome. One that went out is never downgraded."""
+    async def store_outgoing(
+        *, identity_key: str, contact_key: str, contact_name: str | None, text: str, now: int
+    ) -> IdentityMessage:
+        """Store a message about to be sent, with a timestamp no equal message has.
+
+        The recipient drops a second message with the same text and timestamp as
+        a retry of the first.
+        """
+        async with db.tx() as conn:
+            timestamp = now
+            while True:
+                cursor = await conn.execute(
+                    """
+                    INSERT OR IGNORE INTO identity_messages
+                        (identity_key, contact_key, sender_name, text, sender_timestamp,
+                         received_at, read, outgoing)
+                    VALUES (?, ?, ?, ?, ?, ?, 1, 1)
+                    """,
+                    (identity_key, contact_key, contact_name, text, timestamp, now),
+                )
+                if cursor.rowcount > 0:
+                    break
+                timestamp += 1
+            async with conn.execute(
+                "SELECT * FROM identity_messages WHERE id = ?", (cursor.lastrowid,)
+            ) as rows:
+                row = await rows.fetchone()
+        assert row is not None
+        return _to_message(row)
+
+    @staticmethod
+    async def close_interrupted_sends() -> None:
+        """After a restart nothing retries or waits for these any more."""
         async with db.tx() as conn:
             await conn.execute(
-                "UPDATE identity_messages SET ack_state = ? WHERE id = ? AND ack_state != 'sent'",
+                "UPDATE identity_messages SET ack_state = "
+                "CASE ack_state WHEN 'pending' THEN 'failed' ELSE 'undelivered' END "
+                "WHERE outgoing = 1 AND ack_state IN ('pending', 'waiting')"
+            )
+
+    @staticmethod
+    async def set_ack_state(message_id: int, state: str) -> IdentityMessage | None:
+        """Record an outcome. An acknowledgement sent or received is never downgraded."""
+        async with db.tx() as conn:
+            await conn.execute(
+                "UPDATE identity_messages SET ack_state = ? "
+                "WHERE id = ? AND ack_state NOT IN ('sent', 'delivered')",
                 (state, message_id),
             )
             async with conn.execute(

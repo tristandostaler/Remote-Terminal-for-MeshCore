@@ -3,6 +3,11 @@
 Only what changed in each Home Assistant version. The full project history is in the
 [main changelog](https://github.com/tristandostaler/Remote-Terminal-for-MeshCore/blob/main/CHANGELOG.md).
 
+## 1.49.0
+
+- **Reply from an extra identity.** In **Tools → Identities**, press **Reply** under a message. The answer goes out as that identity, not as your radio's own, and shows whether it was delivered. When no confirmation comes back it is sent again automatically, up to 4 times in all, or fewer if your message retry setting is lower.
+- Replies need companion firmware **v1.16.0 or newer** and can be up to 155 bytes long (accents and emoji count for more than one). They are off while **Listen only** is on, and turning it on stops retries under way.
+
 ## 1.48.0
 
 - **Listen only for extra identities.** If another node uses the same key, turn on **Listen only** in **Tools → Identities** while that node is on. Messages still arrive and are readable in RemoteTerm, but acknowledgements and adverts are paused, so only your other node answers. Turn it off when that node leaves, and RemoteTerm answers again.

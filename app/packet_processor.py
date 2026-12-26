@@ -347,7 +347,9 @@ async def process_raw_packet(
         # firmwares (e.g. pyMC over TCP) do not reliably emit for direct ACKs.
         if packet_info is not None and len(packet_info.payload) >= 4:
             ack_code = packet_info.payload[:4].hex()
-            matched = await apply_dm_ack_code(ack_code, broadcast_fn=broadcast_event)
+            matched = await identities.apply_ack_code(ack_code) or await apply_dm_ack_code(
+                ack_code, broadcast_fn=broadcast_event
+            )
             if matched:
                 logger.info("Applied standalone ACK %s from raw packet", ack_code)
             else:
@@ -902,7 +904,9 @@ async def _process_path_packet(
 
         if result.extra_type == PayloadType.ACK and len(result.extra) >= 4:
             ack_code = result.extra[:4].hex()
-            matched = await apply_dm_ack_code(ack_code, broadcast_fn=broadcast_event)
+            matched = await identities.apply_ack_code(ack_code) or await apply_dm_ack_code(
+                ack_code, broadcast_fn=broadcast_event
+            )
             if matched:
                 logger.info(
                     "Applied bundled PATH ACK for %s via contact %s",

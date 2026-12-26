@@ -833,6 +833,11 @@ export const api = {
       `/identities/${publicKey}/messages?limit=${options.limit}` +
         (options.beforeId === undefined ? '' : `&before_id=${options.beforeId}`)
     ),
+  sendIdentityMessage: (publicKey: string, contactKey: string, text: string) =>
+    fetchJson<IdentityMessage>(`/identities/${publicKey}/messages`, {
+      method: 'POST',
+      body: JSON.stringify({ contact_key: contactKey, text }),
+    }),
   markIdentityRead: (publicKey: string, upToId: number) =>
     fetchJson<{ status: string }>(`/identities/${publicKey}/mark-read`, {
       method: 'POST',

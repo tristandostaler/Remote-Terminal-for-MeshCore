@@ -9,11 +9,16 @@ from pydantic import BaseModel, Field
 from app import identities
 from app.config import settings as server_settings
 from app.models import Identity, IdentityMessage
-from app.repository import IdentityRepository
+from app.repository import ContactRepository, IdentityRepository
 from app.services.radio_runtime import radio_runtime as radio_manager
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/identities", tags=["identities"])
+
+_FIRMWARE_TOO_OLD = (
+    "This radio's firmware cannot send for extra identities. "
+    "Update it to companion firmware v1.16.0 or newer."
+)
 
 
 class IdentitiesResponse(BaseModel):
@@ -42,6 +47,11 @@ class IdentityUpdate(BaseModel):
 
 class IdentityAdvertise(BaseModel):
     flood: bool = True
+
+
+class IdentitySend(BaseModel):
+    contact_key: str = Field(description="Full public key of the recipient, a known contact")
+    text: str
 
 
 class IdentityMarkRead(BaseModel):
@@ -154,12 +164,34 @@ async def advertise_identity(public_key: str, request: IdentityAdvertise) -> Ide
     except identities.RawPacketUnsupportedError as exc:
         raise HTTPException(
             status_code=422,
-            detail="This radio's firmware cannot send for extra identities. "
-            "Update it to companion firmware v1.16.0 or newer.",
+            detail=_FIRMWARE_TOO_OLD,
         ) from exc
     except RuntimeError as exc:
         raise HTTPException(status_code=502, detail=f"Advert not sent: {exc}") from exc
     return await _require(identity.public_key)
+
+
+@router.post("/{public_key}/messages", response_model=IdentityMessage)
+async def send_identity_message(public_key: str, request: IdentitySend) -> IdentityMessage:
+    """Send a direct message as this identity.
+
+    Returns once it is queued; progress arrives as ``identity_message`` events.
+    """
+    identity = await _require(public_key)
+    contact = await ContactRepository.get_by_key(request.contact_key.lower())
+    if contact is None or len(contact.public_key) != 64:
+        raise HTTPException(status_code=404, detail="Unknown contact")
+    radio_manager.require_connected()
+    if identity.listen_only:
+        raise HTTPException(status_code=409, detail="This identity is set to listen only")
+    if not identities.may_transmit(identity.public_key):
+        raise HTTPException(status_code=409, detail="This identity is turned off")
+    if radio_manager.raw_packet_unsupported:
+        raise HTTPException(status_code=422, detail=_FIRMWARE_TOO_OLD)
+    try:
+        return await identities.send_message(identity.public_key, contact, request.text)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
 @router.get("/{public_key}/messages", response_model=list[IdentityMessage])
@@ -168,7 +200,7 @@ async def list_identity_messages(
     limit: int = Query(default=100, ge=1, le=500),
     before_id: int | None = Query(default=None),
 ) -> list[IdentityMessage]:
-    """Messages received for this identity, newest first."""
+    """Messages to and from this identity, newest first."""
     identity = await _require(public_key)
     return await IdentityRepository.list_messages(
         identity.public_key, limit=limit, before_id=before_id

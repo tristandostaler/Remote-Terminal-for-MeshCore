@@ -186,9 +186,11 @@ async def lifespan(app: FastAPI):
 
     # Extra identities: keys must be in memory before the radio reports packets.
     from app import identities
+    from app.repository import IdentityRepository
 
     try:
         await identities.reload()
+        await IdentityRepository.close_interrupted_sends()
     except Exception:
         logger.exception("Failed to load extra identities")
 

@@ -14,6 +14,7 @@ const api = vi.hoisted(() => ({
   deleteIdentity: vi.fn(),
   advertiseIdentity: vi.fn(),
   updateIdentity: vi.fn(),
+  sendIdentityMessage: vi.fn(),
 }));
 vi.mock('../api', () => ({ api }));
 
@@ -55,6 +56,7 @@ function message(overrides: Partial<IdentityMessage> = {}): IdentityMessage {
     path_len: 0,
     rssi: null,
     snr: null,
+    outgoing: false,
     ack_state: 'sent',
     read: true,
     ...overrides,
@@ -118,6 +120,53 @@ describe('IdentitiesView', () => {
     expect(await screen.findByText(/left for your other node/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Advertise to mesh' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Advertise nearby' })).toBeDisabled();
+  });
+
+  it('replies to the sender as this identity and closes the composer', async () => {
+    render(<IdentitiesView contacts={[]} />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Reply' }));
+    const box = screen.getByLabelText('To Ann, from Second');
+    expect(box).toHaveFocus();
+    expect(screen.getByRole('button', { name: 'Send' })).toBeDisabled();
+    await userEvent.type(box, 'on my way{Enter}');
+    expect(api.sendIdentityMessage).toHaveBeenCalledWith(KEY, 'cd'.repeat(32), 'on my way');
+    await waitFor(() => expect(box).not.toBeInTheDocument());
+  });
+
+  it('counts bytes, refuses long text and keeps the draft when sending fails', async () => {
+    render(<IdentitiesView contacts={[]} />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Reply' }));
+    const box = screen.getByLabelText('To Ann, from Second');
+    await userEvent.click(box);
+    await userEvent.paste('é'.repeat(78));
+    expect(screen.getByText('156/155 bytes')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Send' })).toBeDisabled();
+    await userEvent.type(box, '{Backspace}');
+    api.sendIdentityMessage.mockRejectedValue(new Error('Radio not connected'));
+    await userEvent.click(screen.getByRole('button', { name: 'Send' }));
+    expect(box).toHaveValue('é'.repeat(77));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Send' })).toBeEnabled());
+  });
+
+  it('shows sent messages and offers to try an unconfirmed one again', async () => {
+    api.getIdentityMessages.mockResolvedValue([
+      message({ id: 9, outgoing: true, text: 'lost', ack_state: 'undelivered' }),
+      message({ id: 8, outgoing: true, text: 'fine', ack_state: 'delivered' }),
+    ]);
+    render(<IdentitiesView contacts={[]} />);
+    expect(await screen.findByText('Delivered')).toBeInTheDocument();
+    expect(screen.getAllByText('To Ann')).toHaveLength(2);
+    expect(screen.queryByRole('button', { name: 'Reply' })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(screen.getByLabelText('To Ann, from Second')).toHaveValue('lost');
+  });
+
+  it('cannot reply while listen only', async () => {
+    api.getIdentities.mockResolvedValue(
+      response({ identities: [identity({ listen_only: true })] })
+    );
+    render(<IdentitiesView contacts={[]} />);
+    expect(await screen.findByRole('button', { name: 'Reply' })).toBeDisabled();
   });
 
   it('deletes only after confirmation', async () => {

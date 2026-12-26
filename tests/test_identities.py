@@ -1,4 +1,4 @@
-"""Extra identities: receiving, acknowledging and advertising for more than one key."""
+"""Extra identities: receiving, acknowledging, advertising and sending for more than one key."""
 
 import asyncio
 import hashlib
@@ -16,6 +16,7 @@ from app.decoder import (
     derive_shared_secret,
     parse_advertisement,
     parse_packet,
+    try_decrypt_dm,
     try_decrypt_path,
     verify_advert_signature,
 )
@@ -67,6 +68,7 @@ async def env(test_db, monkeypatch):
         packet_processor, "broadcast_event", lambda t, d, **_: events.append((t, d))
     )
     identities._answered.clear()
+    identities._awaited_acks.clear()
     keystore.set_private_key(own)
     await IdentityRepository.create(
         public_key=derive_public_key(extra).hex(), private_key=extra.hex(), name="Second", now=1
@@ -331,3 +333,250 @@ async def test_listen_only_refuses_adverts_and_can_be_set_when_adding(env, clien
     key = created.json()["public_key"]
     assert (await client.post(f"/api/identities/{key}/advertise", json={})).status_code == 409
     assert env.radio.frames == []
+
+
+# --- Sending ---
+
+
+class Recipient:
+    """Decrypts what the radio transmits as Ann would, and answers the chosen attempts."""
+
+    def __init__(self, env, *, answer_from=0, flood_reply=False):
+        self.env, self.answer_from, self.flood_reply = env, answer_from, flood_reply
+        self.heard = []
+        env.radio.send = self.send
+
+    async def send(self, frame, expected=None, timeout=None):
+        env = self.env
+        env.radio.frames.append(bytes(frame))
+        packet = parse_packet(frame[2:])
+        dm = try_decrypt_dm(frame[2:], env.sender, env.extra_pub, our_public_key=env.sender_pub)
+        self.heard.append((frame[1], packet, dm))
+        if len(self.heard) > self.answer_from:
+            body = dm.timestamp.to_bytes(4, "little") + bytes([dm.flags]) + dm.message.encode()
+            ack = hashlib.sha256(body + env.extra_pub).digest()[:4] + b"\x00\x07"
+            if self.flood_reply:
+                payload = bytes([env.extra_pub[0], env.sender_pub[0]])
+                payload += identities._encrypt_then_mac(
+                    derive_shared_secret(env.sender, env.extra_pub), b"\x01\x44\x03" + ack
+                )
+                reply = bytes([(8 << 2) | RouteType.FLOOD, 0]) + payload
+            else:
+                reply = bytes([(3 << 2) | RouteType.DIRECT, 0]) + ack
+            # Before the radio even confirms the send: the earliest it can arrive.
+            await packet_processor.process_raw_packet(reply, timestamp=int(time.time()))
+        return env.radio.reply
+
+
+async def post(client, env, text="hi", contact=None):
+    return await client.post(
+        f"/api/identities/{env.extra_pub.hex()}/messages",
+        json={"contact_key": contact or env.sender_pub.hex(), "text": text},
+    )
+
+
+async def settle():
+    while identities._background:
+        await asyncio.gather(*list(identities._background))
+
+
+@pytest.fixture
+def quick(monkeypatch):
+    monkeypatch.setattr(identities, "_ack_wait_seconds", lambda packet: 0.02)
+
+
+async def test_reply_is_flooded_without_a_route_and_confirmed_by_the_path_answer(env, client):
+    ann = Recipient(env, flood_reply=True)
+    sent = await post(client, env, " héllo ")
+    assert sent.status_code == 200
+    assert (sent.json()["outgoing"], sent.json()["ack_state"]) == (True, "pending")
+    await settle()
+    [(priority, packet, dm_)] = ann.heard
+    assert (priority, packet.route_type) == (1, RouteType.FLOOD)
+    assert (dm_.message, dm_.flags) == ("héllo", 0)
+    [message] = await inbox(env)
+    assert (message.ack_state, message.read, message.sender_name) == ("delivered", True, "Ann")
+    # The answer taught us the way to Ann.
+    assert (await ContactRepository.get_by_key(env.sender_pub.hex())).direct_path == "44"
+    assert await MessageRepository.get_all(limit=10) == []
+    assert "message" not in [kind for kind, _ in env.events]
+
+
+async def test_reply_uses_the_known_route_then_floods_last(env, client, quick):
+    await ContactRepository.update_direct_path(env.sender_pub.hex(), "aabb", 2, 0, updated_at=1)
+    await AppSettingsRepository.update(max_message_retries=3)
+    ann = Recipient(env, answer_from=99)
+    await post(client, env)
+    await settle()
+    routes = [(priority, p.route_type, p.path) for priority, p, _ in ann.heard]
+    direct = (0, RouteType.DIRECT, b"\xaa\xbb")
+    assert routes == [direct, direct, (1, RouteType.FLOOD, b"")]
+    # One message to Ann, but packets repeaters will not mistake for each other.
+    assert len({d.timestamp for *_, d in ann.heard}) == 1
+    assert [d.flags for *_, d in ann.heard] == [0, 1, 2]
+    [message] = await inbox(env)
+    assert message.ack_state == "undelivered"
+
+    # An answer to the first attempt that arrives after giving up still counts.
+    first = next(iter(identities._awaited_acks))
+    assert await identities.apply_ack_code(first)
+    assert (await inbox(env))[0].ack_state == "delivered"
+    assert not identities._awaited_acks
+
+
+async def test_retry_stops_once_acknowledged(env, client, quick):
+    ann = Recipient(env, answer_from=1)
+    await post(client, env)
+    await settle()
+    assert len(ann.heard) == 2
+    assert (await inbox(env))[0].ack_state == "delivered"
+
+
+async def test_turning_on_listen_only_stops_retries(env, client, quick):
+    ann = Recipient(env, answer_from=99)
+    original = ann.send
+
+    async def send(*args, **kwargs):
+        result = await original(*args, **kwargs)
+        await IdentityRepository.update(env.extra_pub.hex(), listen_only=True)
+        await identities.reload()
+        return result
+
+    env.radio.send = send
+    await post(client, env)
+    await settle()
+    assert len(ann.heard) == 1
+    assert (await inbox(env))[0].ack_state == "undelivered"
+
+
+async def test_failed_and_unsupported_sends_are_reported(env, client):
+    env.radio.reply = SimpleNamespace(type=EventType.ERROR, payload={"reason": "x"})
+    await post(client, env, "one")
+    await settle()
+    env.radio.reply = SimpleNamespace(type=EventType.ERROR, payload={"error_code": 1})
+    await post(client, env, "two")
+    await settle()
+    assert [m.ack_state for m in await inbox(env)] == ["unsupported", "failed"]
+    assert (await post(client, env, "three")).status_code == 422
+
+
+async def test_longest_text_fits_and_a_long_route_falls_back_to_flood(env, client):
+    await AppSettingsRepository.update(flood_scope="#Quebec")
+    route = "11" * 20
+    await ContactRepository.update_direct_path(env.sender_pub.hex(), route, 20, 0, updated_at=1)
+    ann = Recipient(env)
+    assert (await post(client, env, "x" * 156)).status_code == 422
+    await post(client, env, "x" * 155)
+    await settle()
+    await post(client, env, "x" * 100)
+    await settle()
+    assert [p.route_type for _, p, _ in ann.heard] == [RouteType.TRANSPORT_FLOOD, RouteType.DIRECT]
+    assert [len(d.message) for *_, d in ann.heard] == [155, 100]
+
+
+async def test_send_is_refused_when_it_cannot_or_must_not_go_out(env, client):
+    async def status(**kwargs):
+        return (await post(client, env, **kwargs)).status_code
+
+    room = "0c" * 32
+    await ContactRepository.upsert(ContactUpsert(public_key=room, name="Room", type=3))
+    own = derive_public_key(env.own).hex()
+    await ContactRepository.upsert(ContactUpsert(public_key=own, name="Me", type=1))
+    assert await status(text="  ") == 422
+    assert await status(contact="ee" * 32) == 404
+    assert await status(contact=room) == 422
+    assert await status(contact=own) == 422
+    await set_listen_only(client, env, True)
+    assert await status() == 409
+    await client.patch(
+        f"/api/identities/{env.extra_pub.hex()}", json={"listen_only": False, "enabled": False}
+    )
+    assert await status() == 409
+    assert env.radio.frames == []
+    assert await inbox(env) == []
+
+
+async def test_echo_of_our_own_message_is_not_received(env, client):
+    # Same first byte on both sides: the echo decrypts as if it were for us.
+    while True:
+        twin = identities.generate_private_key(set())
+        if derive_public_key(twin)[0] == env.extra_pub[0]:
+            break
+    contact = derive_public_key(twin).hex()
+    await ContactRepository.upsert(ContactUpsert(public_key=contact, name="Twin", type=1))
+    env.radio.reply = SimpleNamespace(type=EventType.ERROR, payload={"reason": "x"})
+    await post(client, env, contact=contact)
+    await settle()
+    await receive(env.radio.frames[0][2:])
+    assert len(env.radio.frames) == 1
+    assert [m.outgoing for m in await inbox(env)] == [True]
+
+
+async def test_same_text_in_the_same_second_stays_separate(env, client):
+    Recipient(env)
+    now = int(time.time())
+    for _ in range(2):
+        await post(client, env, "ok")
+    await settle()
+    sent = await inbox(env)
+    assert len({m.sender_timestamp for m in sent}) == 2
+    await receive(dm(env, "ok", ts=sent[0].sender_timestamp)[0])
+    messages = await inbox(env)
+    assert [m.outgoing for m in messages] == [False, True, True]
+    assert messages[1].received_at >= now
+
+
+async def test_interrupted_sends_are_closed_at_startup(env):
+    async def outgoing(state):
+        message = await IdentityRepository.store_outgoing(
+            identity_key=env.extra_pub.hex(), contact_key="aa", contact_name=None, text=state, now=1
+        )
+        await IdentityRepository.set_ack_state(message.id, state)
+
+    for state in ("pending", "waiting", "delivered"):
+        await outgoing(state)
+    await IdentityRepository.close_interrupted_sends()
+    assert [m.ack_state for m in await inbox(env)] == ["delivered", "undelivered", "failed"]
+
+
+def test_ack_wait_follows_the_radio_settings(monkeypatch):
+    def wait(packet, **info):
+        monkeypatch.setattr(
+            radio_manager, "_meshcore", SimpleNamespace(self_info=info, is_connected=True)
+        )
+        return identities._ack_wait_seconds(packet)
+
+    flood = bytes([(2 << 2) | RouteType.FLOOD, 0]) + bytes(50)
+    near = bytes([(2 << 2) | RouteType.DIRECT, 0]) + bytes(50)
+    far = bytes([(2 << 2) | RouteType.DIRECT, 3]) + bytes(50)
+    fast = {"radio_sf": 7, "radio_bw": 62.5, "radio_cr": 5}
+    slow = {"radio_sf": 11, "radio_bw": 62.5, "radio_cr": 5}
+    assert wait(flood) == identities.DEFAULT_ACK_WAIT_SECONDS
+    assert wait(near, **fast) < wait(far, **fast)
+    assert 1 < wait(flood, **fast) < wait(flood, **slow) < 90
+
+
+async def test_migration_keeps_messages_and_ids(tmp_path):
+    import importlib
+
+    import aiosqlite
+
+    async with aiosqlite.connect(tmp_path / "old.db") as conn:
+        for name in ("_097_identities", "_098_identity_listen_only"):
+            await importlib.import_module(f"app.migrations.{name}").migrate(conn)
+        await conn.execute(
+            "INSERT INTO identities (public_key, private_key, name, created_at) "
+            "VALUES ('k', 'p', 'n', 1)"
+        )
+        await conn.execute(
+            "INSERT INTO identity_messages (id, identity_key, contact_key, text, "
+            "sender_timestamp, received_at, ack_state, read) VALUES (9, 'k', 'c', 't', 1, 2, 'sent', 1)"
+        )
+        await conn.commit()
+        migration = importlib.import_module("app.migrations._099_identity_outgoing")
+        await migration.migrate(conn)
+        await migration.migrate(conn)
+        cursor = await conn.execute(
+            "SELECT id, text, ack_state, read, outgoing FROM identity_messages"
+        )
+        assert await cursor.fetchall() == [(9, "t", "sent", 1, 0)]

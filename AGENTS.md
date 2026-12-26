@@ -450,10 +450,11 @@ All endpoints are prefixed with `/api` (e.g., `/api/health`).
 | POST | `/api/fanout/bots/disable-until-restart` | Stop bot fanout modules and keep bots disabled until the process restarts |
 | GET | `/api/identities` | Extra identities with unread counts, and whether the radio can acknowledge for them (keys never returned) |
 | POST | `/api/identities` | Add an identity (`name`, optional `private_key`; generated when left out; `listen_only`) |
-| PATCH/DELETE | `/api/identities/{public_key}` | Rename, turn on/off or set `listen_only` (no acknowledgements or adverts) / delete with its key and messages |
+| PATCH/DELETE | `/api/identities/{public_key}` | Rename, turn on/off or set `listen_only` (no acknowledgements, sends or adverts) / delete with its key and messages |
 | GET | `/api/identities/{public_key}/private-key` | Export its key (requires `MESHCORE_ENABLE_LOCAL_PRIVATE_KEY_EXPORT=true`) |
 | POST | `/api/identities/{public_key}/advertise` | Send its advert (`flood`, default true; false = zero hop) |
-| GET | `/api/identities/{public_key}/messages` | DMs received for it, newest first (`limit`, `before_id`) |
+| GET | `/api/identities/{public_key}/messages` | DMs to and from it, newest first (`limit`, `before_id`) |
+| POST | `/api/identities/{public_key}/messages` | Send a DM as this identity (`contact_key`, `text` up to 155 bytes); retried in the background |
 | POST | `/api/identities/{public_key}/mark-read` | Mark its messages read up to `up_to_id` |
 | GET | `/api/statistics` | Aggregated mesh network statistics, including `region_scope_24h` regional flood-scope adoption and the `live_compare` section |
 | GET | `/api/live-feed/status` | Live feed comparison: config in effect plus the sync loop's last outcome |
@@ -563,7 +564,7 @@ The server can decrypt packets using stored keys, both in real-time and for hist
 
 **Direct messages**: Decrypted server-side using the private key exported from the radio on startup. This enables DM decryption even when the contact isn't loaded on the radio. The private key is stored in memory only (see `keystore.py`).
 
-**Extra identities**: DMs for keys other than the radio's own are decrypted, stored in `identity_messages` and acknowledged by the server (`app/identities.py`, companion firmware v1.16.0+). Those keys *are* persisted, in the `identities` table. See `app/AGENTS.md` § "Extra identities".
+**Extra identities**: DMs for keys other than the radio's own are decrypted, stored in `identity_messages`, acknowledged and answered by the server (`app/identities.py`, companion firmware v1.16.0+). Those keys *are* persisted, in the `identities` table. See `app/AGENTS.md` § "Extra identities".
 
 ## MeshCore Library
 

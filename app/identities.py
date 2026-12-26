@@ -1,12 +1,12 @@
-"""Extra MeshCore identities: receive and acknowledge DMs for more than one key.
+"""Extra MeshCore identities: receive, acknowledge and send DMs for more than one key.
 
 The radio has exactly one identity. It decrypts, stores and acknowledges DMs for
 that one and discards the rest -- but it reports every packet it hears, and
 companion firmware v1.16.0+ transmits any finished packet it is handed
 (``CMD_SEND_RAW_PACKET``). So this module does for extra keys what the firmware
-does for its own: decrypt, store, and build the acknowledgement. Packet layouts
-follow ``Mesh.cpp`` / ``BaseChatMesh.cpp`` (``createPathReturn``, ``sendAckTo``,
-``createAdvert``).
+does for its own: decrypt, store, build the acknowledgement, and compose, retry
+and confirm what is sent. Packet layouts follow ``Mesh.cpp`` / ``BaseChatMesh.cpp``
+(``createPathReturn``, ``sendAckTo``, ``createAdvert``, ``composeMsgPacket``).
 
 Invariants:
 
@@ -21,21 +21,23 @@ Invariants:
 
 - A listen-only identity transmits nothing: another node holds the same key and is
   the one answering. Routes returned to that key start at the other node, so they
-  must not be learned as ours either.
+  must not be learned as ours either. Turning it on stops retries already under way.
 
 Limits that come from the 176-byte companion frame: the radio does not report
 packets over 173 bytes, so the longest DMs (over 155 characters, or over 139 with
-a long path) never reach us.
+a long path) never reach us, and we send at most 155 bytes.
 """
 
 import asyncio
 import hashlib
 import hmac
 import logging
+import math
 import os
 import re
 import time
 from collections import OrderedDict
+from collections.abc import Callable
 from dataclasses import dataclass
 
 from Crypto.Cipher import AES
@@ -53,8 +55,10 @@ from app.decoder import (
 )
 from app.keystore import ed25519_sign_expanded, get_public_key
 from app.models import CONTACT_TYPE_REPEATER, CONTACT_TYPE_ROOM, Contact, IdentityMessage
+from app.path_utils import calculate_packet_hash
 from app.region_resolver import compute_transport_code
 from app.repository import AppSettingsRepository, ContactRepository, IdentityRepository
+from app.services.message_send import DM_RETRY_WAIT_MARGIN, resolve_max_send_attempts
 from app.services.radio_runtime import radio_runtime as radio_manager
 from app.services.raw_media_text import is_tunnel_chunk
 from app.websocket import broadcast_event
@@ -70,6 +74,13 @@ UNSUPPORTED_CMD_ERROR_CODE = 1
 ACK_DELAY_SECONDS = 0.2
 # Past this the sender has retried or given up; a late ACK is only airtime.
 ACK_DEADLINE_SECONDS = 30.0
+
+# What fits a raw packet with a region code: 5 bytes of header plus text, padded
+# to 160 for the cipher.
+MAX_TEXT_BYTES = 155
+# The attempt number has two bits in the packet.
+MAX_SEND_ATTEMPTS = 4
+DEFAULT_ACK_WAIT_SECONDS = 12.0  # when the radio's settings are not known
 
 MAX_NAME_BYTES = 31  # 32 bytes of advert data, less the flags byte
 _ADVERT_FLAGS_CHAT_WITH_NAME = 0x81
@@ -96,7 +107,19 @@ _all_keys: dict[str, IdentityKey] = {}
 _answered: OrderedDict[str, None] = OrderedDict()
 _ANSWERED_MAX = 512
 
+# ACK codes the recipients of our messages may answer with, one per attempt. Kept
+# after giving up: a late answer still proves delivery.
+_awaited_acks: OrderedDict[str, int] = OrderedDict()
+_AWAITED_ACKS_MAX = 512
+_delivered: dict[int, asyncio.Event] = {}  # sends still running, by message id
+
 _background: set[asyncio.Task] = set()
+
+
+def _in_background(coroutine) -> None:
+    task = asyncio.create_task(coroutine)
+    _background.add(task)  # the loop only keeps a weak reference
+    task.add_done_callback(_background.discard)
 
 
 # --- Keys ---------------------------------------------------------------------
@@ -285,7 +308,13 @@ def build_advert_packet(
     return _direct_packet(PayloadType.ADVERT, payload, path=b"", hops=0, hash_mode=0), 0
 
 
-async def _transmit(packet: bytes, priority: int, *, deadline: float | None = None) -> None:
+async def _transmit(
+    packet: bytes,
+    priority: int,
+    *,
+    deadline: float | None = None,
+    still_wanted: Callable[[], bool] | None = None,
+) -> None:
     """Have the radio send a finished packet. Raises when it does not accept it."""
     if len(packet) > MAX_RAW_PACKET_BYTES:
         raise RuntimeError(f"packet of {len(packet)} bytes does not fit a companion frame")
@@ -294,6 +323,8 @@ async def _transmit(packet: bytes, priority: int, *, deadline: float | None = No
     async with radio_manager.radio_operation("identity_send") as mc:
         if deadline is not None and time.monotonic() > deadline:
             raise RuntimeError("the radio was busy for too long")
+        if still_wanted is not None and not still_wanted():
+            raise RuntimeError("no longer wanted")
         result = await mc.commands.send(
             bytes([CMD_SEND_RAW_PACKET, priority]) + packet, [EventType.OK, EventType.ERROR]
         )
@@ -348,9 +379,7 @@ async def _acknowledge(packet: bytes, priority: int, message_id: int | None) -> 
         state = "failed"
     if message_id is None:
         return
-    updated = await IdentityRepository.set_ack_state(message_id, state)
-    if updated is not None:
-        _broadcast(updated, is_new=False)
+    await _set_state(message_id, state)
 
 
 def _first_sighting(packet_hash: str) -> bool:
@@ -463,6 +492,166 @@ async def _receive(
         hash_mode=radio_manager.path_hash_mode,
         scope=settings.flood_scope,
     )
-    task = asyncio.create_task(_acknowledge(packet, priority, message_id))
-    _background.add(task)  # the loop only keeps a weak reference
-    task.add_done_callback(_background.discard)
+    _in_background(_acknowledge(packet, priority, message_id))
+
+
+# --- Sending ------------------------------------------------------------------
+
+
+def may_transmit(public_key: str) -> bool:
+    """Whether this identity exists, is on, is not listen only and is not the radio's."""
+    return any(
+        key.public_key.hex() == public_key and not key.listen_only for key in active_identities()
+    )
+
+
+def build_message_packet(
+    identity: IdentityKey,
+    contact: Contact,
+    text: str,
+    *,
+    timestamp: int,
+    attempt: int,
+    flood: bool,
+    hash_mode: int,
+    scope: str | None,
+) -> tuple[bytes, int, str]:
+    """One attempt at a DM: the packet, its priority and the ACK code that confirms it."""
+    recipient_key = bytes.fromhex(contact.public_key)
+    body = timestamp.to_bytes(4, "little") + bytes([attempt & 3]) + text.encode("utf-8")
+    expected_ack = hashlib.sha256(body + identity.public_key).digest()[:4].hex()
+    secret = derive_shared_secret(identity.private_key, recipient_key)
+    payload = bytes([recipient_key[0], identity.public_key[0]]) + _encrypt_then_mac(secret, body)
+
+    path, hops, route_hash_mode = contact.effective_route_tuple()
+    if hops >= 0 and not flood:
+        packet = _direct_packet(
+            PayloadType.TEXT_MESSAGE,
+            payload,
+            path=bytes.fromhex(path),
+            hops=hops,
+            hash_mode=route_hash_mode,
+        )
+        # A long text and a long route together do not fit; a flood carries no route.
+        if len(packet) <= MAX_RAW_PACKET_BYTES:
+            return packet, 0, expected_ack
+    packet = _flood_packet(PayloadType.TEXT_MESSAGE, payload, hash_mode=hash_mode, scope=scope)
+    return packet, 1, expected_ack
+
+
+def _ack_wait_seconds(packet: bytes) -> float:
+    """How long firmware would wait for the ACK, from the packet's time on air."""
+    info = getattr(radio_manager.meshcore, "self_info", None) or {}
+    try:
+        sf, bw, cr = int(info["radio_sf"]), float(info["radio_bw"]), int(info["radio_cr"])
+        symbol_ms = 2**sf / bw
+        low_rate = 2 if symbol_ms >= 16 else 0
+        coded = math.ceil((8 * len(packet) - 4 * sf + 44) / (4 * (sf - low_rate))) * cr
+        airtime_ms = (16 + 4.25 + 8 + max(coded, 0)) * symbol_ms
+    except (KeyError, TypeError, ValueError, ZeroDivisionError):
+        return DEFAULT_ACK_WAIT_SECONDS
+    if packet[0] & 0x03 == RouteType.DIRECT:
+        wait_ms = 500 + (airtime_ms * 6 + 250) * ((packet[1] & 63) + 1)
+    else:
+        wait_ms = 500 + airtime_ms * 16
+    return wait_ms / 1000 * DM_RETRY_WAIT_MARGIN
+
+
+async def send_message(public_key: str, contact: Contact, text: str) -> IdentityMessage:
+    """Store a DM from an extra identity and send it in the background."""
+    text = text.strip()
+    if not text or "\x00" in text:
+        raise ValueError("The message is empty" if not text else "The message is not plain text")
+    if len(text.encode("utf-8")) > MAX_TEXT_BYTES:
+        raise ValueError(f"The message is too long (at most {MAX_TEXT_BYTES} bytes)")
+    if contact.type in (CONTACT_TYPE_REPEATER, CONTACT_TYPE_ROOM):
+        raise ValueError("Repeaters and rooms need a login, which extra identities do not have")
+    recipient = contact.public_key.lower()
+    own = radio_public_key()
+    if get_key(recipient) is not None or (own is not None and own.hex() == recipient):
+        raise ValueError("That identity is on this same radio, which cannot hear itself")
+    message = await IdentityRepository.store_outgoing(
+        identity_key=public_key,
+        contact_key=recipient,
+        contact_name=contact.name,
+        text=text,
+        now=int(time.time()),
+    )
+    _delivered[message.id] = asyncio.Event()
+    _broadcast(message, is_new=False)
+    _in_background(_deliver(message))
+    return message
+
+
+async def _deliver(message: IdentityMessage) -> None:
+    """Send until acknowledged. The last attempt floods, in case the route is stale."""
+    delivered = _delivered[message.id]
+    transmitted = False
+    try:
+        attempts = min(await resolve_max_send_attempts(), MAX_SEND_ATTEMPTS)
+        for attempt in range(attempts):
+            identity = get_key(message.identity_key)
+            # Read again each time: an answer in between may have taught a route.
+            contact = await ContactRepository.get_by_key(message.contact_key)
+            if identity is None or contact is None:
+                break
+            packet, priority, expected_ack = build_message_packet(
+                identity,
+                contact,
+                message.text,
+                timestamp=message.sender_timestamp,
+                attempt=attempt,
+                flood=attempt > 0 and attempt == attempts - 1,
+                hash_mode=radio_manager.path_hash_mode,
+                scope=await _flood_scope(),
+            )
+            # Before transmitting: the answer can arrive before the radio's OK is handled.
+            _awaited_acks[expected_ack] = message.id
+            while len(_awaited_acks) > _AWAITED_ACKS_MAX:
+                _awaited_acks.popitem(last=False)
+            # A repeater's echo of this must not be taken for a message to us, which
+            # it decrypts as when both keys start with the same byte.
+            _first_sighting(calculate_packet_hash(packet))
+            await _transmit(
+                packet,
+                priority,
+                still_wanted=lambda: (
+                    may_transmit(message.identity_key) and not delivered.is_set()
+                ),
+            )
+            if not transmitted:
+                transmitted = True
+                await _set_state(message.id, "waiting")
+            try:
+                await asyncio.wait_for(delivered.wait(), _ack_wait_seconds(packet))
+                return
+            except TimeoutError:
+                continue
+        await _set_state(message.id, "undelivered" if transmitted else "failed")
+    except RawPacketUnsupportedError:
+        await _set_state(message.id, "unsupported")
+    except Exception as exc:
+        logger.warning("Stopped sending a DM from an extra identity: %s", exc)
+        await _set_state(message.id, "undelivered" if transmitted else "failed")
+    finally:
+        _delivered.pop(message.id, None)
+
+
+async def _set_state(message_id: int, state: str) -> None:
+    updated = await IdentityRepository.set_ack_state(message_id, state)
+    if updated is not None:
+        _broadcast(updated, is_new=False)
+
+
+async def apply_ack_code(code: str) -> bool:
+    """Match a received ACK against messages sent from extra identities."""
+    message_id = _awaited_acks.get(code)
+    if message_id is None:
+        return False
+    for sibling in [c for c, owner in _awaited_acks.items() if owner == message_id]:
+        del _awaited_acks[sibling]
+    event = _delivered.get(message_id)
+    if event is not None:
+        event.set()
+    await _set_state(message_id, "delivered")
+    return True

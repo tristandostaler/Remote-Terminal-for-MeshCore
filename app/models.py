@@ -3010,7 +3010,10 @@ class Identity(BaseModel):
 
 
 class IdentityMessage(BaseModel):
-    """A direct message received for an extra identity (never one of the radio's own)."""
+    """A direct message to or from an extra identity (never one of the radio's own).
+
+    ``contact_key`` and ``sender_name`` are the other party in both directions.
+    """
 
     id: int
     identity_key: str
@@ -3023,7 +3026,19 @@ class IdentityMessage(BaseModel):
     path_len: int | None = None
     rssi: int | None = None
     snr: float | None = None
-    ack_state: Literal["pending", "sent", "failed", "unsupported", "listen_only"] = Field(
-        description="Whether the radio accepted our acknowledgement for transmission"
+    outgoing: bool = False
+    ack_state: Literal[
+        "pending",
+        "sent",
+        "failed",
+        "unsupported",
+        "listen_only",
+        "waiting",
+        "delivered",
+        "undelivered",
+    ] = Field(
+        description="Incoming: whether the radio accepted our acknowledgement (pending, sent, "
+        "failed, unsupported, listen_only). Outgoing: pending, waiting (transmitted, not yet "
+        "acknowledged), delivered, undelivered, failed (never transmitted) or unsupported"
     )
     read: bool = False
